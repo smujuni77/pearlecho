@@ -3,8 +3,18 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import {
+  BookOpenIcon,
+  CheckIcon,
+  KeyIcon,
+  PencilIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@/components/icons";
+import StatusBadge from "@/components/status-badge";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { humanize } from "@/lib/labels";
 import type { CulturalObject, Permission, ReviewerApplication, User } from "@/lib/types";
 
 type PermissionField = Exclude<keyof Permission, "id">;
@@ -31,17 +41,6 @@ const CONSENT_TYPES = [
   "commercial_use",
   "voice_cloning",
 ];
-
-const STATUS_STYLES: Record<string, string> = {
-  draft: "bg-stone-100 text-stone-600",
-  processing: "bg-sky-50 text-sky-700",
-  review: "bg-amber-50 text-amber-700",
-  verified: "bg-emerald-50 text-emerald-700",
-  published: "bg-emerald-100 text-emerald-800",
-  restricted: "bg-stone-200 text-stone-700",
-  withdrawn: "bg-red-50 text-red-700",
-  archived: "bg-stone-200 text-stone-700",
-};
 
 export default function AccountPage() {
   const { user, isAdmin, loading } = useAuth();
@@ -87,86 +86,126 @@ export default function AccountPage() {
     };
   }, [user, isAdmin]);
 
-  if (loading) return <p className="py-32 text-center text-stone-400">Loading…</p>;
+  if (loading) {
+    return (
+      <div className="container-page max-w-5xl py-10">
+        <div className="card space-y-4 p-6">
+          <div className="skeleton h-14 w-14 rounded-2xl" />
+          <div className="skeleton h-7 w-52" />
+          <div className="skeleton h-4 w-72" />
+        </div>
+        <div className="skeleton mt-6 h-44 w-full rounded-2xl" />
+      </div>
+    );
+  }
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-24 text-center">
-        <h1 className="font-serif text-3xl font-bold text-brand-dark">Your account</h1>
-        <p className="mt-3 text-stone-600">
-          Sign in to see your contributions, manage permissions and consent, and track your
-          objects through the review pipeline.
-        </p>
-        <div className="mt-8 flex justify-center gap-3">
-          <Link
-            href="/login"
-            className="rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:bg-brand-dark"
-          >
-            Sign in
-          </Link>
-          <Link
-            href="/register"
-            className="rounded-lg border border-brand/30 bg-white px-6 py-3 font-semibold text-brand-dark hover:bg-brand/10"
-          >
-            Join PearlEcho
-          </Link>
+      <div className="container-page py-16 sm:py-24">
+        <div className="card mx-auto max-w-xl p-8 text-center sm:p-10">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand-dark">
+            <BookOpenIcon className="h-7 w-7" />
+          </span>
+          <h1 className="mt-5 font-serif text-3xl font-bold text-brand-dark">Your account</h1>
+          <p className="mx-auto mt-3 max-w-md leading-relaxed text-muted">
+            Sign in to see your contributions, manage permissions and consent, and track your
+            objects through the review pipeline.
+          </p>
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link href="/login" className="btn btn-primary">
+              Sign in
+            </Link>
+            <Link href="/register" className="btn btn-secondary">
+              Join PearlEcho
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
+  const initial = (user.display_name ?? user.email).trim().charAt(0).toUpperCase();
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
-      <header className="mb-8">
-        <h1 className="font-serif text-3xl font-bold text-brand-dark">Your account</h1>
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-          <span className="font-medium text-stone-700">{user.display_name ?? user.email}</span>
-          <span className="rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold capitalize text-brand-dark">
-            {user.role.replaceAll("_", " ")}
-          </span>
+    <div className="container-page max-w-5xl py-8 sm:py-10">
+      <header className="card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft font-serif text-2xl font-bold text-brand-dark">
+              {initial}
+            </span>
+            <div>
+              <p className="eyebrow">Your account</p>
+              <h1 className="mt-1 font-serif text-2xl font-bold text-brand-dark sm:text-3xl">
+                {user.display_name ?? user.email}
+              </h1>
+              <p className="mt-0.5 text-sm text-muted">{user.email}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <span className="badge-brand capitalize">{humanize(user.role)}</span>
+              </div>
+            </div>
+          </div>
+          <Link href="/record" className="btn btn-primary">
+            <PlusIcon className="h-4 w-4" />
+            Record new
+          </Link>
         </div>
-        <p className="mt-2 text-sm text-stone-500">
-          Cultural background:{" "}
-          {[
-            user.languages.map((l) => l.name).join(", ") && `Languages: ${user.languages.map((l) => l.name).join(", ")}`,
-            user.places.map((p) => p.name).join(", ") && `Places: ${user.places.map((p) => p.name).join(", ")}`,
-            user.communities.map((c) => c.name).join(", ") && `Communities: ${user.communities.map((c) => c.name).join(", ")}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
+
+        {(user.languages.length > 0 ||
+          user.places.length > 0 ||
+          user.communities.length > 0) && (
+          <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
+            <BackgroundGroup label="Languages" items={user.languages.map((l) => l.name)} />
+            <BackgroundGroup label="Places" items={user.places.map((p) => p.name)} />
+            <BackgroundGroup label="Communities" items={user.communities.map((c) => c.name)} />
+          </div>
+        )}
       </header>
 
       {notice && (
-        <p className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <p role="status" className="alert-success mb-6 mt-6">
           {notice}
         </p>
       )}
       {error && (
-        <p className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="alert-error mb-6 mt-6">
           {error}
         </p>
       )}
 
-      <section className="mb-10">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">
-            My contributions ({objects.length})
-          </h2>
-          <Link
-            href="/record"
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark"
-          >
-            + Record new
-          </Link>
+      <section className="mt-8">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="section-title">
+              My contributions{" "}
+              <span className="font-sans text-base font-medium text-muted">
+                ({objects.length})
+              </span>
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Manage permissions, consents and publication for your objects.
+            </p>
+          </div>
         </div>
 
         {objects.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center text-stone-500">
-            You have not recorded anything yet. Your drafts and submissions will appear here.
+          <div className="card-muted flex flex-col items-center px-6 py-12 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-dark">
+              <BookOpenIcon className="h-6 w-6" />
+            </span>
+            <h3 className="mt-4 font-serif text-xl font-bold text-brand-dark">
+              Nothing recorded yet
+            </h3>
+            <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted">
+              Your drafts and submissions will appear here. Start with a story, song or proverb
+              you remember.
+            </p>
+            <Link href="/record" className="btn btn-primary mt-5">
+              Record your first story
+            </Link>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {objects.map((obj) => (
               <ObjectCard
                 key={obj.id}
@@ -182,28 +221,38 @@ export default function AccountPage() {
       </section>
 
       {isAdmin && (
-        <section>
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-stone-500">
-            Reviewer applications ({applications.length})
+        <section className="mt-10">
+          <h2 className="section-title">
+            Reviewer applications{" "}
+            <span className="font-sans text-base font-medium text-muted">
+              ({applications.length})
+            </span>
           </h2>
-          <div className="space-y-3">
+          <div className="mt-4 space-y-3">
             {applications.map((app) => (
-              <div
-                key={app.id}
-                className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-stone-800">
+              <div key={app.id} className="card p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-foreground">
                     {app.user_display_name ?? app.user_email}{" "}
-                    <span className="ml-1 font-mono text-xs text-stone-400">{app.user_email}</span>
+                    <span className="ml-1 font-mono text-xs font-normal text-muted-soft">
+                      {app.user_email}
+                    </span>
                   </p>
-                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-amber-700">
+                  <span
+                    className={`${
+                      app.status === "approved"
+                        ? "badge-success"
+                        : app.status === "rejected"
+                          ? "badge-danger"
+                          : "badge-warning"
+                    } capitalize`}
+                  >
                     {app.status}
                   </span>
                 </div>
-                <p className="mt-2 text-sm text-stone-600">{app.statement}</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted">{app.statement}</p>
                 {app.status === "pending" && (
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       onClick={() =>
                         void api.auth
@@ -216,7 +265,7 @@ export default function AccountPage() {
                             setError(err instanceof Error ? err.message : "Decision failed")
                           )
                       }
-                      className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                      className="btn btn-success btn-sm"
                     >
                       Approve
                     </button>
@@ -232,7 +281,7 @@ export default function AccountPage() {
                             setError(err instanceof Error ? err.message : "Decision failed")
                           )
                       }
-                      className="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+                      className="btn btn-danger btn-sm"
                     >
                       Reject
                     </button>
@@ -241,13 +290,32 @@ export default function AccountPage() {
               </div>
             ))}
             {applications.length === 0 && (
-              <p className="rounded-2xl border border-dashed border-stone-300 bg-white p-6 text-center text-sm text-stone-400">
+              <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-8 text-center text-sm text-muted">
                 No reviewer applications yet.
               </p>
             )}
           </div>
         </section>
       )}
+    </div>
+  );
+}
+
+function BackgroundGroup({ label, items }: { label: string; items: string[] }) {
+  return (
+    <div>
+      <p className="section-label">{label}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {items.length > 0 ? (
+          items.map((item) => (
+            <span key={item} className="badge-neutral font-medium">
+              {item}
+            </span>
+          ))
+        ) : (
+          <span className="text-xs text-muted-soft">Not set</span>
+        )}
+      </div>
     </div>
   );
 }
@@ -458,53 +526,53 @@ function ObjectCard({
   }
 
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <Link href={`/object/${obj.id}`} className="font-serif text-lg font-bold text-brand-dark hover:underline">
-            {obj.title ?? "Untitled"}
-          </Link>
-          <p className="font-mono text-xs text-stone-400">
-            {obj.object_code} · {obj.object_type}
+    <div className="card p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/object/${obj.id}`}
+              className="font-serif text-lg font-bold text-brand-dark hover:underline"
+            >
+              {obj.title ?? "Untitled"}
+            </Link>
+            <StatusBadge status={obj.status} />
+          </div>
+          <p className="mt-1 font-mono text-xs text-muted-soft">
+            {obj.object_code} · {humanize(obj.object_type)}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${STATUS_STYLES[obj.status] ?? "bg-stone-100 text-stone-600"}`}
-          >
-            {obj.status}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
           {obj.status !== "withdrawn" && (
             <>
               <button
                 onClick={() => setEditing((v) => !v)}
-                className="rounded-lg border border-stone-300 px-3 py-1 text-sm font-medium text-stone-700 hover:bg-stone-100"
+                className="btn btn-secondary btn-sm"
               >
+                <PencilIcon className="h-3.5 w-3.5" />
                 {editing ? "Cancel" : "Edit"}
               </button>
               {confirmDelete ? (
-                <span className="flex items-center gap-2 rounded-lg bg-red-50 px-3 py-1 text-sm">
-                  <span className="text-red-700">Permanently delete? This cannot be undone.</span>
+                <span className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/25 bg-danger-soft px-3 py-1.5 text-xs">
+                  <span className="font-medium text-danger">Permanently delete? This cannot be undone.</span>
                   <button
                     onClick={() => void deleteObject()}
                     disabled={busy}
-                    className="rounded bg-red-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                    className="rounded-lg bg-red-700 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-50"
                   >
                     Yes, delete
                   </button>
                   <button
                     onClick={() => setConfirmDelete(false)}
                     disabled={busy}
-                    className="rounded border border-stone-300 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-100"
+                    className="rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-muted"
                   >
                     No
                   </button>
                 </span>
               ) : (
-                <button
-                  onClick={() => setConfirmDelete(true)}
-                  className="rounded-lg border border-red-200 px-3 py-1 text-sm font-medium text-red-600 hover:bg-red-50"
-                >
+                <button onClick={() => setConfirmDelete(true)} className="btn btn-danger btn-sm">
+                  <TrashIcon className="h-3.5 w-3.5" />
                   Delete
                 </button>
               )}
@@ -514,32 +582,32 @@ function ObjectCard({
       </div>
 
       {editing && (
-        <div className="mt-4 rounded-xl border border-brand-light bg-brand-cream/40 p-4">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-500">Edit object</p>
-          <div className="grid gap-3 md:grid-cols-2">
-            <label className="block text-sm text-stone-700 md:col-span-2">
+        <div className="mt-5 rounded-xl border border-brand/20 bg-brand-soft/50 p-4 sm:p-5">
+          <p className="section-label">Edit object</p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <label className="field-label md:col-span-2">
               Title
               <input
                 value={draft.title}
                 onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+                className="input mt-1.5"
               />
             </label>
-            <label className="block text-sm text-stone-700 md:col-span-2">
+            <label className="field-label md:col-span-2">
               Description
               <textarea
                 value={draft.description}
                 onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
                 rows={3}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+                className="textarea mt-1.5"
               />
             </label>
-            <label className="block text-sm text-stone-700">
+            <label className="field-label">
               Language
               <select
                 value={draft.original_language_id}
                 onChange={(e) => setDraft((d) => ({ ...d, original_language_id: e.target.value }))}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+                className="select mt-1.5"
               >
                 {background.languages.map((l) => (
                   <option key={l.id} value={l.id}>
@@ -548,12 +616,12 @@ function ObjectCard({
                 ))}
               </select>
             </label>
-            <label className="block text-sm text-stone-700">
+            <label className="field-label">
               Place
               <select
                 value={draft.place_id}
                 onChange={(e) => setDraft((d) => ({ ...d, place_id: e.target.value }))}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+                className="select mt-1.5"
               >
                 {background.places.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -562,12 +630,12 @@ function ObjectCard({
                 ))}
               </select>
             </label>
-            <label className="block text-sm text-stone-700 md:col-span-2">
+            <label className="field-label md:col-span-2">
               Community
               <select
                 value={draft.community_id}
                 onChange={(e) => setDraft((d) => ({ ...d, community_id: e.target.value }))}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+                className="select mt-1.5"
               >
                 {background.communities.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -578,17 +646,13 @@ function ObjectCard({
             </label>
           </div>
           <div className="mt-4 flex gap-2">
-            <button
-              onClick={() => void saveEdit()}
-              disabled={busy}
-              className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
-            >
+            <button onClick={() => void saveEdit()} disabled={busy} className="btn btn-primary btn-sm">
               Save changes
             </button>
             <button
               onClick={() => setEditing(false)}
               disabled={busy}
-              className="rounded-lg border border-stone-300 px-4 py-2 text-sm text-stone-600 hover:bg-stone-100"
+              className="btn btn-secondary btn-sm"
             >
               Cancel
             </button>
@@ -596,50 +660,54 @@ function ObjectCard({
         </div>
       )}
 
-      <div className="mt-4 grid gap-6 lg:grid-cols-2">
+      <div className="mt-5 grid gap-6 lg:grid-cols-2">
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
-            Permissions
-          </p>
-          <div className="space-y-1.5">
+          <p className="section-label mb-2">Permissions</p>
+          <div className="space-y-2 rounded-xl border border-line bg-surface-muted/60 p-3.5">
             {PERM_FIELDS.map(({ key, label }) => (
-              <label key={key} className="flex items-center gap-2 text-sm text-stone-700">
+              <label key={key} className="flex items-start gap-2.5 text-sm text-foreground">
                 <input
                   type="checkbox"
                   checked={perms?.[key] ?? false}
                   disabled={busy}
                   onChange={() => void toggle(key)}
-                  className="h-4 w-4 rounded accent-brand"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-line-strong"
                 />
-                {label}
-                {key === "public_access" && !perms?.public_access && (
-                  <span className="text-xs text-amber-600">needs creator key to grant</span>
-                )}
+                <span>
+                  {label}
+                  {key === "public_access" && !perms?.public_access && (
+                    <span className="ml-2 text-xs text-warning">needs creator key</span>
+                  )}
+                </span>
               </label>
             ))}
           </div>
           {!perms?.public_access && (
             <div className="mt-3 space-y-2">
               <div className="flex gap-2">
-                <input
-                  value={pubKey}
-                  onChange={(e) => setPubKey(e.target.value)}
-                  placeholder="Creator key"
-                  className="w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-sm"
-                />
+                <div className="relative flex-1">
+                  <KeyIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-soft" />
+                  <input
+                    value={pubKey}
+                    onChange={(e) => setPubKey(e.target.value)}
+                    placeholder="Creator key"
+                    aria-label="Creator key"
+                    className="input pl-9 font-mono text-xs"
+                  />
+                </div>
                 <button
                   onClick={() => void grantPublic()}
-                  disabled={busy}
-                  className="shrink-0 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
+                  disabled={busy || !pubKey.trim()}
+                  className="btn btn-primary btn-sm shrink-0"
                 >
                   Grant public
                 </button>
               </div>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-muted">
                 Lost your key? It is stored safely with the PearlEcho Administrator.
               </p>
               {keyReq ? (
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <p className="alert-warning text-xs">
                   {keyReq === "sent"
                     ? "Your key has been emailed to your registered address."
                     : keyReq === "declined"
@@ -650,7 +718,7 @@ function ObjectCard({
                 <button
                   onClick={() => void requestKey()}
                   disabled={busy}
-                  className="text-xs font-semibold text-accent hover:underline disabled:opacity-50"
+                  className="link text-xs disabled:opacity-50"
                 >
                   Request my creator key from the administrator →
                 </button>
@@ -660,18 +728,21 @@ function ObjectCard({
         </div>
 
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
-            Consents ({obj.consents.length})
-          </p>
-          <ul className="mb-3 space-y-1 text-sm text-stone-600">
+          <p className="section-label mb-2">Consents ({obj.consents.length})</p>
+          <ul className="mb-3 space-y-1.5 text-sm">
             {obj.consents.map((c) => (
-              <li key={c.id} className="flex justify-between gap-2 rounded-lg bg-stone-50 px-3 py-1.5">
-                <span className="truncate">{c.consenting_party}</span>
-                <span className="shrink-0 font-mono text-xs text-stone-400">{c.consent_type}</span>
+              <li
+                key={c.id}
+                className="flex items-center justify-between gap-2 rounded-lg bg-surface-muted px-3 py-2"
+              >
+                <span className="truncate text-foreground">{c.consenting_party}</span>
+                <span className="badge-neutral shrink-0">{humanize(c.consent_type)}</span>
               </li>
             ))}
             {obj.consents.length === 0 && (
-              <li className="text-xs text-stone-400">No consents recorded yet.</li>
+              <li className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-xs text-muted">
+                No consents recorded yet.
+              </li>
             )}
           </ul>
           <div className="flex flex-wrap gap-2">
@@ -679,23 +750,25 @@ function ObjectCard({
               value={party}
               onChange={(e) => setParty(e.target.value)}
               placeholder="Consenting party"
-              className="min-w-0 flex-1 basis-full rounded-lg border border-stone-300 px-3 py-2 text-sm sm:basis-auto"
+              aria-label="Consenting party"
+              className="input min-w-0 flex-1 basis-full sm:basis-auto"
             />
             <select
               value={consentType}
               onChange={(e) => setConsentType(e.target.value)}
-              className="flex-1 rounded-lg border border-stone-300 px-2 py-2 text-sm sm:flex-none"
+              aria-label="Consent type"
+              className="select w-auto flex-1 sm:flex-none"
             >
               {CONSENT_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {t.replaceAll("_", " ")}
+                  {humanize(t)}
                 </option>
               ))}
             </select>
             <button
               onClick={() => void addConsent()}
               disabled={busy || !party.trim()}
-              className="shrink-0 rounded-lg bg-stone-800 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-900 disabled:opacity-50"
+              className="btn btn-primary btn-sm shrink-0"
             >
               Add
             </button>
@@ -703,11 +776,11 @@ function ObjectCard({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-stone-100 pt-3">
+      <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-line pt-4">
         <button
           onClick={() => void showCheck()}
           disabled={busy}
-          className="text-sm font-semibold text-accent hover:underline disabled:opacity-50"
+          className="link text-sm disabled:opacity-50"
         >
           Publication checklist
         </button>
@@ -715,40 +788,38 @@ function ObjectCard({
           <button
             onClick={() => void submitForReview()}
             disabled={busy}
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
+            className="btn btn-primary btn-sm"
           >
             Submit for review
           </button>
         )}
         {(obj.status === "processing" || obj.status === "review") && (
-          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
-            In the review queue
-          </span>
+          <span className="badge-warning">In the review queue</span>
         )}
         {obj.status === "verified" && (
           <button
             onClick={() => void publishToArchive()}
             disabled={busy}
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
+            className="btn btn-primary btn-sm"
           >
             Publish to public archive
           </button>
         )}
         {obj.status === "published" &&
           (confirmRestrict ? (
-            <span className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-1 text-sm">
-              <span className="text-amber-700">Remove from the public archive?</span>
+            <span className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/30 bg-warning-soft px-3 py-1.5 text-xs">
+              <span className="font-medium text-warning">Remove from the public archive?</span>
               <button
                 onClick={() => void restrictFromArchive()}
                 disabled={busy}
-                className="rounded bg-amber-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                className="rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
               >
                 Yes
               </button>
               <button
                 onClick={() => setConfirmRestrict(false)}
                 disabled={busy}
-                className="rounded border border-stone-300 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-100"
+                className="rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-muted"
               >
                 No
               </button>
@@ -756,19 +827,23 @@ function ObjectCard({
           ) : (
             <button
               onClick={() => setConfirmRestrict(true)}
-              className="rounded-lg border border-amber-300 px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50"
+              className="btn btn-warning btn-sm"
             >
               Remove from archive
             </button>
           ))}
         {check && (
-          <div className="w-full rounded-xl bg-stone-50 p-3">
+          <div className="mt-1 w-full space-y-1.5 rounded-xl bg-surface-muted p-3.5">
             {check.map((r) => (
-              <p key={r.requirement} className="flex items-center gap-2 py-0.5 text-sm">
-                <span className={r.satisfied ? "text-emerald-600" : "text-amber-600"}>
-                  {r.satisfied ? "✓" : "•"}
+              <p key={r.requirement} className="flex items-center gap-2 text-sm">
+                <span
+                  className={`flex h-4 w-4 items-center justify-center ${
+                    r.satisfied ? "text-success" : "text-muted-soft"
+                  }`}
+                >
+                  {r.satisfied ? <CheckIcon className="h-3.5 w-3.5" /> : "•"}
                 </span>
-                <span className={r.satisfied ? "text-stone-600" : "text-stone-500"}>{r.label}</span>
+                <span className={r.satisfied ? "text-foreground" : "text-muted"}>{r.label}</span>
               </p>
             ))}
           </div>

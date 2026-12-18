@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
+import { Brand } from "@/components/brand";
+import { CloseIcon, MenuIcon } from "@/components/icons";
+import ThemeToggle from "@/components/theme-toggle";
 import { useAuth } from "@/lib/auth";
 
 export default function Navbar() {
@@ -11,8 +14,15 @@ export default function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const links = [
-    { href: "/", label: "Home" },
     { href: "/archive", label: "Archive" },
     { href: "/record", label: "Record" },
     { href: "/review", label: "Review" },
@@ -20,166 +30,154 @@ export default function Navbar() {
     ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
   ];
 
-  const desktopLinkClass = (href: string) =>
-    `rounded-md px-2 py-1.5 text-sm font-medium transition hover:bg-brand/10 hover:text-brand-dark sm:px-3 ${
-      pathname === href ? "bg-brand/10 text-brand-dark" : "text-stone-600"
-    }`;
-
-  const mobileLinkClass = (href: string) =>
-    `block rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-      pathname === href ? "bg-brand/10 text-brand-dark" : "text-stone-600 hover:bg-stone-100"
-    }`;
+  function isActive(href: string) {
+    return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  }
 
   function close() {
     setOpen(false);
   }
 
+  const displayName = user ? (user.display_name ?? user.email) : "";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "?";
+
   return (
-    <header className="sticky top-0 z-50 border-b border-stone-200 bg-white/90 backdrop-blur">
-      <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-        <Link href="/" className="flex items-center gap-2" onClick={close}>
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand font-serif text-lg font-bold text-white">
-            P
-          </span>
-          <span className="text-lg font-bold tracking-tight text-brand-dark">
-            PearlEcho
-            <span className="ml-1 hidden text-xs font-normal text-stone-500 sm:inline">
-              The Living Memory of Uganda
-            </span>
-          </span>
-        </Link>
+    <header className="glass-header">
+      <nav className="container-page flex h-16 items-center justify-between gap-4">
+        <Brand />
 
         {/* Desktop navigation */}
-        <div className="hidden items-center gap-1 md:flex md:gap-2">
+        <div className="hidden items-center gap-1 lg:flex">
           {links.map((l) => (
-            <Link key={l.href} href={l.href} className={desktopLinkClass(l.href)}>
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={isActive(l.href) ? "page" : undefined}
+              className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+                isActive(l.href)
+                  ? "bg-brand-soft text-brand-dark"
+                  : "text-muted hover:bg-surface-muted hover:text-foreground"
+              }`}
+            >
               {l.label}
             </Link>
           ))}
-          <div className="ml-2 flex items-center gap-1 sm:gap-2">
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <ThemeToggle />
+
+          {/* Desktop account actions */}
+          <div className="hidden items-center gap-2 lg:flex">
             {user ? (
               <>
+                <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />
                 <Link
                   href="/account"
-                  className="max-w-32 truncate rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+                  className="flex max-w-[11rem] items-center gap-2 rounded-xl border border-line bg-surface py-1.5 pl-1.5 pr-3 text-sm font-medium text-foreground transition hover:border-brand/40 hover:bg-surface-muted"
                 >
-                  {user.display_name ?? user.email}
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-xs font-bold text-brand-dark">
+                    {initial}
+                  </span>
+                  <span className="truncate">{displayName}</span>
                 </Link>
-                <button
-                  onClick={() => void logout()}
-                  className="rounded-md px-2 py-1.5 text-sm font-medium text-stone-500 transition hover:text-stone-800"
-                >
+                <button type="button" onClick={() => void logout()} className="btn btn-ghost btn-sm">
                   Sign out
                 </button>
               </>
             ) : (
               <>
-                <Link
-                  href="/login"
-                  className="rounded-md px-2 py-1.5 text-sm font-medium text-stone-600 transition hover:text-brand-dark"
-                >
+                <Link href="/login" className="btn btn-ghost btn-sm">
                   Sign in
                 </Link>
-                <Link
-                  href="/register"
-                  className="rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
-                >
-                  Join
+                <Link href="/register" className="btn btn-primary btn-sm">
+                  Join PearlEcho
                 </Link>
               </>
             )}
           </div>
-        </div>
 
-        {/* Hamburger toggle (mobile only) */}
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          aria-controls="mobile-menu"
-          aria-label={open ? "Close menu" : "Open menu"}
-          className="flex h-10 w-10 items-center justify-center rounded-lg border border-stone-200 text-stone-700 transition hover:bg-stone-100 md:hidden"
-        >
-          {open ? (
-            <svg
-              className="h-6 w-6"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          ) : (
-            <svg
-              className="h-6 w-6"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
-          )}
-        </button>
+          {/* Mobile menu toggle */}
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            aria-label={open ? "Close menu" : "Open menu"}
+            className="icon-btn lg:hidden"
+          >
+            {open ? <CloseIcon className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
+          </button>
+        </div>
       </nav>
 
-      {/* Mobile dropdown menu */}
+      {/* Mobile menu */}
       {open && (
-        <div id="mobile-menu" className="border-t border-stone-200 bg-white/95 backdrop-blur md:hidden">
-          <nav className="mx-auto max-w-6xl space-y-1 px-4 py-3">
+        <div id="mobile-menu" className="border-t border-line bg-surface lg:hidden">
+          <div className="container-page space-y-1 py-4">
+            <Link
+              href="/"
+              onClick={close}
+              className={`block rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                pathname === "/"
+                  ? "bg-brand-soft text-brand-dark"
+                  : "text-muted hover:bg-surface-muted hover:text-foreground"
+              }`}
+            >
+              Home
+            </Link>
             {links.map((l) => (
-              <Link key={l.href} href={l.href} className={mobileLinkClass(l.href)} onClick={close}>
+              <Link
+                key={l.href}
+                href={l.href}
+                onClick={close}
+                aria-current={isActive(l.href) ? "page" : undefined}
+                className={`block rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  isActive(l.href)
+                    ? "bg-brand-soft text-brand-dark"
+                    : "text-muted hover:bg-surface-muted hover:text-foreground"
+                }`}
+              >
                 {l.label}
               </Link>
             ))}
-            <div className="mt-2 flex items-center gap-2 border-t border-stone-100 pt-3">
+
+            <div className="mt-3 flex items-center gap-2 border-t border-line pt-4">
               {user ? (
                 <>
                   <Link
                     href="/account"
                     onClick={close}
-                    className="flex-1 truncate rounded-lg bg-brand px-3 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-brand-dark"
+                    className="flex flex-1 items-center gap-2 rounded-xl border border-line bg-surface-muted px-3 py-2.5 text-sm font-semibold text-foreground"
                   >
-                    {user.display_name ?? user.email}
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-xs font-bold text-brand-dark">
+                      {initial}
+                    </span>
+                    <span className="truncate">{displayName}</span>
                   </Link>
                   <button
+                    type="button"
                     onClick={() => {
                       close();
                       void logout();
                     }}
-                    className="rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-medium text-stone-600 transition hover:bg-stone-100"
+                    className="btn btn-secondary"
                   >
                     Sign out
                   </button>
                 </>
               ) : (
                 <>
-                  <Link
-                    href="/login"
-                    onClick={close}
-                    className="flex-1 rounded-lg border border-brand/30 px-3 py-2.5 text-center text-sm font-semibold text-brand-dark transition hover:bg-brand/10"
-                  >
+                  <Link href="/login" onClick={close} className="btn btn-secondary flex-1">
                     Sign in
                   </Link>
-                  <Link
-                    href="/register"
-                    onClick={close}
-                    className="flex-1 rounded-lg bg-brand px-3 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-brand-dark"
-                  >
+                  <Link href="/register" onClick={close} className="btn btn-primary flex-1">
                     Join PearlEcho
                   </Link>
                 </>
               )}
             </div>
-          </nav>
+          </div>
         </div>
       )}
     </header>

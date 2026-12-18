@@ -8,23 +8,24 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12">
-      <p className="text-xs font-semibold uppercase tracking-widest text-accent">
-        Legal
-      </p>
-      <h1 className="mt-2 font-serif text-4xl font-bold text-brand-dark">Privacy Policy</h1>
-      <p className="mt-2 text-sm text-stone-500">
-        Last updated: August 2026. PearlEcho (“we”, “our”) protects the privacy of everyone who
-        uses the archive — contributors, reviewers and visitors.
-      </p>
+    <div className="container-page max-w-3xl py-12 sm:py-16">
+      <header>
+        <p className="eyebrow">Legal</p>
+        <h1 className="page-title mt-2">Privacy Policy</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">
+          Last updated: August 2026. PearlEcho (&ldquo;we&rdquo;, &ldquo;our&rdquo;) protects the
+          privacy of everyone who uses the archive — contributors, reviewers and visitors.
+        </p>
+      </header>
 
-      <div className="mt-8 space-y-8 text-sm leading-relaxed text-stone-700">
+      <div className="card mt-8 p-6 sm:p-8">
+        <div className="prose-body space-y-9">
         <Section title="1. Information we collect">
-          <h3 className="font-semibold text-stone-800">Account information</h3>
+          <h3 className="font-semibold text-foreground">Account information</h3>
           <p>When you create an account we collect your email address, a password (stored as a one-way hash), an optional display name, and the cultural background you choose (languages, places and communities).</p>
-          <h3 className="mt-3 font-semibold text-stone-800">Contributions</h3>
+          <h3 className="mt-3 font-semibold text-foreground">Contributions</h3>
           <p>Recordings, transcripts, translations, descriptions, consents and permission choices that you add as Cultural Objects, together with the metadata required for provenance (who, what, when).</p>
-          <h3 className="mt-3 font-semibold text-stone-800">Usage data</h3>
+          <h3 className="mt-3 font-semibold text-foreground">Usage data</h3>
           <p>Basic technical data (such as request times and error logs) used to keep the archive reliable and secure. We do not sell this data and do not use it for advertising.</p>
         </Section>
 
@@ -75,7 +76,7 @@ export default function PrivacyPage() {
           </ul>
           <p className="mt-3">
             To exercise any right, contact the PearlEcho Administrator at{" "}
-            <a href="mailto:admin@pearlecho.org" className="font-medium text-accent hover:underline">
+            <a href="mailto:admin@pearlecho.org" className="link">
               admin@pearlecho.org
             </a>
             .
@@ -109,16 +110,17 @@ export default function PrivacyPage() {
         <Section title="10. Contact">
           <p>
             Questions about this policy? Contact the PearlEcho Administrator at{" "}
-            <a href="mailto:admin@pearlecho.org" className="font-medium text-accent hover:underline">
+            <a href="mailto:admin@pearlecho.org" className="link">
               admin@pearlecho.org
             </a>
             . Our{" "}
-            <Link href="/terms" className="font-medium text-accent hover:underline">
+            <Link href="/terms" className="link">
               Terms of Service
             </Link>{" "}
             also apply.
           </p>
         </Section>
+        </div>
       </div>
     </div>
   );
@@ -127,7 +129,7 @@ export default function PrivacyPage() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-2 font-serif text-xl font-bold text-brand-dark">{title}</h2>
+      <h2 className="mb-3 font-serif text-xl font-bold text-brand-dark">{title}</h2>
       <div className="space-y-3">{children}</div>
     </section>
   );

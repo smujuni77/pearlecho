@@ -2,6 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  CircleCheckIcon,
+  KeyIcon,
+  LockIcon,
+  MicIcon,
+  ShieldCheckIcon,
+  UploadIcon,
+} from "@/components/icons";
 import Recorder from "@/components/recorder";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -115,30 +126,37 @@ export default function RecordPage() {
   }
 
   if (loading) {
-    return <p className="py-32 text-center text-stone-400">Loading…</p>;
+    return (
+      <div className="container-page py-24">
+        <div className="skeleton mx-auto h-9 w-64" />
+        <div className="skeleton mx-auto mt-4 h-4 w-80" />
+      </div>
+    );
   }
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-24 text-center">
-        <h1 className="font-serif text-3xl font-bold text-brand-dark">Sign in to record</h1>
-        <p className="mt-3 text-stone-600">
-          Recording a story creates a permanent Cultural Object with provenance and consent. To
-          keep the archive accountable, only signed-in members can record or submit material.
-        </p>
-        <div className="mt-8 flex justify-center gap-3">
-          <Link
-            href="/register"
-            className="rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:bg-brand-dark"
-          >
-            Join PearlEcho
-          </Link>
-          <Link
-            href="/login"
-            className="rounded-lg border border-brand/30 bg-white px-6 py-3 font-semibold text-brand-dark hover:bg-brand/10"
-          >
-            Sign in
-          </Link>
+      <div className="container-page py-16 sm:py-24">
+        <div className="card mx-auto max-w-xl p-8 text-center sm:p-10">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand-dark">
+            <LockIcon className="h-7 w-7" />
+          </span>
+          <h1 className="mt-5 font-serif text-3xl font-bold text-brand-dark">
+            Sign in to record
+          </h1>
+          <p className="mx-auto mt-3 max-w-md leading-relaxed text-muted">
+            Recording a story creates a permanent Cultural Object with provenance and consent.
+            To keep the archive accountable, only signed-in members can record or submit
+            material.
+          </p>
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link href="/register" className="btn btn-primary">
+              Join PearlEcho
+            </Link>
+            <Link href="/login" className="btn btn-secondary">
+              Sign in
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -146,179 +164,346 @@ export default function RecordPage() {
 
   if (result) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-20 text-center">
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-10">
-          <p className="text-5xl">🌱</p>
-          <h1 className="mt-4 font-serif text-3xl font-bold text-emerald-900">Preserved.</h1>
-          <p className="mt-2 text-stone-600">
-            Your contribution entered the archive with a permanent identity:
-          </p>
-          <p className="mt-4 rounded-lg bg-white px-4 py-3 font-mono text-lg text-brand-dark shadow-sm">
-            {result.objectCode}
-          </p>
-          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-left">
-            <p className="text-sm font-bold text-amber-900">🔑 Your creator key — save this</p>
-            <p className="mt-1 break-all rounded bg-white px-3 py-2 font-mono text-sm text-stone-700">
-              {result.creatorKey}
+      <div className="hero-surface border-b border-line">
+        <div className="container-page py-14 sm:py-20">
+          <div className="card mx-auto max-w-xl p-7 sm:p-10">
+            <div className="text-center">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-success-soft text-success">
+                <CircleCheckIcon className="h-8 w-8" />
+              </span>
+              <p className="eyebrow mt-5">Submission received</p>
+              <h1 className="mt-2 font-serif text-3xl font-bold text-brand-dark">Preserved.</h1>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Your contribution entered the archive with a permanent identity:
+              </p>
+              <p className="mt-4 rounded-xl border border-line bg-surface-muted px-4 py-3 font-mono text-base font-semibold text-brand-dark">
+                {result.objectCode}
+              </p>
+            </div>
+
+            <div className="alert-warning mt-6 text-left">
+              <p className="flex items-center gap-2 font-semibold">
+                <KeyIcon className="h-4 w-4" />
+                Your creator key — save this now
+              </p>
+              <p className="mt-2 break-all rounded-lg border border-warning/20 bg-surface px-3 py-2 font-mono text-sm text-foreground">
+                {result.creatorKey}
+              </p>
+              <p className="mt-2 text-xs leading-relaxed">
+                Only the holder of this key can grant public access to this story. This browser
+                keeps a secure, object-scoped cookie so you can manage it without saving the key.
+                The Administrator holds an encrypted copy — if you lose it, request recovery and
+                it will be emailed to your registered address.
+              </p>
+            </div>
+
+            <p className="mt-4 text-center text-sm leading-relaxed text-muted">
+              The original recording is never altered. You can add further transcriptions,
+              translations and permissions from the object page. Your submission is now in the
+              review pipeline.
             </p>
-            <p className="mt-2 text-xs text-amber-800">
-              Only the holder of this key can grant public access to this story. This browser
-              keeps a secure, object-scoped cookie so you can manage it without saving the key.
-              The Administrator holds an encrypted copy — if you lose the key, request it and it
-              will be emailed to your registered address.
-            </p>
+
+            <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+              <Link href={`/object/${result.objectId}`} className="btn btn-primary">
+                Open the Cultural Object
+                <ArrowRightIcon className="h-4 w-4" />
+              </Link>
+              <Link href="/account" className="btn btn-secondary">
+                Go to your account
+              </Link>
+            </div>
           </div>
-          <p className="mt-3 text-sm text-stone-500">
-            The original recording is never altered. You can now add transcription, translation
-            and permissions from the object page.
-          </p>
-          <Link
-            href={`/object/${result.objectId}`}
-            className="mt-6 inline-block rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:bg-brand-dark"
-          >
-            Open the Cultural Object
-          </Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-10">
-      <header className="mb-8 text-center">
-        <h1 className="font-serif text-3xl font-bold text-brand-dark sm:text-4xl">
-          Tell us what you remember
-        </h1>
-        <p className="mt-2 text-stone-600">
-          Every contribution is preserved as a Cultural Object with provenance and consent
-          recorded from the very first step.
-        </p>
-      </header>
-
-      <form onSubmit={handleSubmit} className="space-y-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-        <div>
-          <label className="mb-1 block text-sm font-semibold text-stone-700">What are you recording?</label>
-          <select value={type} onChange={(e) => setType(e.target.value as ObjectType)}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm">
-            {TYPES.map((t) => (
-              <option key={t.value} value={t.value}>{t.label}</option>
-            ))}
-          </select>
+    <div>
+      <section className="hero-surface border-b border-line">
+        <div className="container-page py-9 sm:py-11">
+          <p className="eyebrow">Contribute to the archive</p>
+          <h1 className="page-title mt-2">Tell us what you remember</h1>
+          <p className="mt-3 max-w-2xl leading-relaxed text-muted">
+            Every contribution is preserved as a Cultural Object with provenance and consent
+            recorded from the very first step.
+          </p>
         </div>
+      </section>
 
-        <div>
-          <label className="mb-1 block text-sm font-semibold text-stone-700">Title</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. The Hare and the Lion"
-            className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm" />
-        </div>
+      <div className="container-page grid gap-6 py-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Story details */}
+          <section className="card p-5 sm:p-6">
+            <h2 className="section-title text-xl">1 · The story</h2>
+            <p className="mt-1 text-sm text-muted">A few details so the archive can identify it.</p>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-stone-700">Language</label>
-            <select value={languageId} onChange={(e) => setLanguageId(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm">
-              <option value="">Select...</option>
-              {visibleLanguages.map((l) => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-stone-700">Community</label>
-            <select value={communityId} onChange={(e) => setCommunityId(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm">
-              <option value="">Select...</option>
-              {visibleCommunities.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-stone-700">Place</label>
-            <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm">
-              <option value="">Select...</option>
-              {visiblePlaces.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </div>
-        </div>
+            <div className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+                <div>
+                  <label htmlFor="record-type" className="field-label">
+                    What are you recording?
+                  </label>
+                  <select
+                    id="record-type"
+                    value={type}
+                    onChange={(e) => setType(e.target.value as ObjectType)}
+                    className="select"
+                  >
+                    {TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="record-title" className="field-label">
+                    Title
+                  </label>
+                  <input
+                    id="record-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. The Hare and the Lion"
+                    className="input"
+                  />
+                </div>
+              </div>
 
-        <div>
-          <label className="mb-1 block text-sm font-semibold text-stone-700">
-            Recording — speak naturally, or upload an audio/video file
-          </label>
-          <div className="mb-3 flex gap-1 rounded-lg border border-stone-200 bg-stone-50 p-1">
-            {(
-              [
-                { value: "upload", label: "Upload file" },
-                { value: "record", label: "Record live" },
-              ] as const
-            ).map((s) => (
-              <button
-                key={s.value}
-                type="button"
-                onClick={() => {
-                  setSource(s.value);
-                  setFile(null);
-                }}
-                className={`flex-1 rounded-md px-3 py-1.5 text-sm font-semibold transition ${
-                  source === s.value ? "bg-white text-brand-dark shadow-sm" : "text-stone-500 hover:text-stone-700"
-                }`}
+              <div>
+                <label htmlFor="record-description" className="field-label">
+                  About it
+                </label>
+                <textarea
+                  id="record-description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  rows={3}
+                  placeholder="When did you first hear it? From whom? Any context that matters."
+                  className="textarea"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="record-language" className="field-label">
+                    Language
+                  </label>
+                  <select
+                    id="record-language"
+                    value={languageId}
+                    onChange={(e) => setLanguageId(e.target.value)}
+                    className="select"
+                  >
+                    <option value="">Select...</option>
+                    {visibleLanguages.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="record-community" className="field-label">
+                    Community
+                  </label>
+                  <select
+                    id="record-community"
+                    value={communityId}
+                    onChange={(e) => setCommunityId(e.target.value)}
+                    className="select"
+                  >
+                    <option value="">Select...</option>
+                    {visibleCommunities.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="record-place" className="field-label">
+                    Place
+                  </label>
+                  <select
+                    id="record-place"
+                    value={placeId}
+                    onChange={(e) => setPlaceId(e.target.value)}
+                    className="select"
+                  >
+                    <option value="">Select...</option>
+                    {visiblePlaces.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {(visibleLanguages.length === 0 ||
+                visibleCommunities.length === 0 ||
+                visiblePlaces.length === 0) && (
+                <p className="field-hint">
+                  Some options are missing because they are not in your cultural background. You
+                  can still submit, or update your profile later.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* Recording */}
+          <section className="card p-5 sm:p-6">
+            <h2 className="section-title text-xl">2 · Recording</h2>
+            <p className="mt-1 text-sm text-muted">
+              Speak naturally, or upload an existing audio or video file. The original is kept
+              untouched.
+            </p>
+
+            <div className="mt-5">
+              <div
+                role="group"
+                aria-label="Recording source"
+                className="mb-4 inline-flex rounded-xl border border-line bg-surface-muted p-1"
               >
-                {s.label}
-              </button>
-            ))}
-          </div>
-          {source === "record" ? (
-            <Recorder onRecorded={setFile} />
-          ) : (
-            <input type="file" accept="audio/*,video/*"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm" />
+                {(
+                  [
+                    { value: "upload", label: "Upload file", icon: UploadIcon },
+                    { value: "record", label: "Record live", icon: MicIcon },
+                  ] as const
+                ).map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={source === value}
+                    onClick={() => {
+                      setSource(value);
+                      setFile(null);
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                      source === value
+                        ? "bg-surface text-brand-dark shadow-sm"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {source === "record" ? (
+                <Recorder onRecorded={setFile} />
+              ) : (
+                <div>
+                  <label htmlFor="record-file" className="sr-only">
+                    Upload audio or video file
+                  </label>
+                  <input
+                    id="record-file"
+                    type="file"
+                    accept="audio/*,video/*"
+                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    className="file-input"
+                  />
+                  <p className="field-hint">Audio or video. Up to 50 MB per file.</p>
+                </div>
+              )}
+              {file && source === "upload" && (
+                <p className="mt-2 inline-flex items-center gap-2 rounded-lg bg-success-soft px-3 py-1.5 text-xs font-medium text-success">
+                  <CheckIcon className="h-3.5 w-3.5" />
+                  Selected: {file.name}
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* Words */}
+          <section className="card p-5 sm:p-6">
+            <h2 className="section-title text-xl">3 · The words</h2>
+            <p className="mt-1 text-sm text-muted">
+              Optional. Add a transcript or translation now, or let reviewers help later.
+            </p>
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="record-transcript" className="field-label">
+                  Transcript <span className="font-normal text-muted-soft">(original language)</span>
+                </label>
+                <textarea
+                  id="record-transcript"
+                  value={transcript}
+                  onChange={(e) => setTranscript(e.target.value)}
+                  rows={4}
+                  placeholder="Paste or type the original-language text"
+                  className="textarea"
+                />
+              </div>
+              <div>
+                <label htmlFor="record-translation" className="field-label">
+                  Translation <span className="font-normal text-muted-soft">(English)</span>
+                </label>
+                <textarea
+                  id="record-translation"
+                  value={translation}
+                  onChange={(e) => setTranslation(e.target.value)}
+                  rows={4}
+                  placeholder="English translation, if you have one"
+                  className="textarea"
+                />
+              </div>
+            </div>
+          </section>
+
+          {error && (
+            <p role="alert" className="alert-error">
+              {error}
+            </p>
           )}
-          {file && source === "upload" && (
-            <p className="mt-1.5 text-xs text-stone-500">Selected: {file.name}</p>
-          )}
-        </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-stone-700">
-              Transcript (original language)
-            </label>
-            <textarea value={transcript} onChange={(e) => setTranscript(e.target.value)}
-              rows={3} placeholder="Paste or type the original-language text"
-              className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm" />
+          <div className="card p-5 sm:p-6">
+            <button type="submit" disabled={busy} className="btn btn-primary btn-lg w-full">
+              {busy ? "Preserving..." : "Submit to archive"}
+            </button>
+            <p className="mt-3 text-center text-xs leading-relaxed text-muted">
+              By submitting you consent to preservation. Further permissions (public access, AI
+              use) can be configured on the object page.
+            </p>
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-stone-700">Translation</label>
-            <textarea value={translation} onChange={(e) => setTranslation(e.target.value)}
-              rows={3} placeholder="English translation"
-              className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm" />
+        </form>
+
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <div className="card p-5">
+            <h2 className="section-label">What happens next</h2>
+            <ol className="mt-3 space-y-3 text-sm text-muted">
+              {[
+                "Your submission enters the processing pipeline.",
+                "A human reviewer checks the transcript against the recording.",
+                "Once verified and public access is granted, it can be published.",
+              ].map((step, index) => (
+                <li key={step} className="flex gap-2.5">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand-dark">
+                    {index + 1}
+                  </span>
+                  <span className="leading-relaxed">{step}</span>
+                </li>
+              ))}
+            </ol>
           </div>
-        </div>
 
-        <div>
-          <label className="mb-1 block text-sm font-semibold text-stone-700">About it</label>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)}
-            rows={2} placeholder="When did you first hear it? From whom?"
-            className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm" />
-        </div>
-
-        {error && <p className="rounded-lg bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</p>}
-
-        <button type="submit" disabled={busy}
-          className="w-full rounded-lg bg-brand px-6 py-3 font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50">
-          {busy ? "Preserving..." : "Submit to archive"}
-        </button>
-        <p className="text-center text-xs text-stone-400">
-          By submitting you consent to preservation. Further permissions (public access, AI use)
-          can be configured on the object page.
-        </p>
-      </form>
+          <div className="card-muted p-5">
+            <p className="flex items-center gap-2 text-sm font-semibold text-brand-dark">
+              <ShieldCheckIcon className="h-4 w-4 text-success" />
+              Keep the original safe
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              PearlEcho stores your original recording immutably with a SHA-256 checksum. AI
+              transcripts and translations are separate, reviewable layers — they never alter the
+              source.
+            </p>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

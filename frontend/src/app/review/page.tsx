@@ -2,18 +2,30 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+
+import {
+  ArrowLeftIcon,
+  BookOpenIcon,
+  CheckIcon,
+  CircleCheckIcon,
+  FileTextIcon,
+  LockIcon,
+  ShieldCheckIcon,
+} from "@/components/icons";
+import StatusBadge, { VerificationBadge } from "@/components/status-badge";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { humanize, typeLabel } from "@/lib/labels";
 import type { CulturalObject } from "@/lib/types";
 
 export default function ReviewPage() {
   const { user, isReviewer, loading: authLoading } = useAuth();
   const [queue, setQueue] = useState<CulturalObject[]>([]);
+  const [queueLoading, setQueueLoading] = useState(true);
   const [selected, setSelected] = useState<CulturalObject | null>(null);
   const [detail, setDetail] = useState<CulturalObject | null>(null);
   const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,18 +43,21 @@ export default function ReviewPage() {
 
   useEffect(() => {
     let alive = true;
-    api
-      .listObjects({ status: "review", limit: 100 })
-      .then((r1) =>
-        api.listObjects({ status: "processing", limit: 100 }).then((r2) => {
-          if (!alive) return;
-          const merged = [...r2.items, ...r1.items];
-          setQueue(merged);
-          setSelected((prev) => (prev && merged.some((o) => o.id === prev.id) ? prev : null));
-        })
-      )
+    Promise.all([
+      api.listObjects({ status: "review", limit: 100 }),
+      api.listObjects({ status: "processing", limit: 100 }),
+    ])
+      .then(([r1, r2]) => {
+        if (!alive) return;
+        const merged = [...r2.items, ...r1.items];
+        setQueue(merged);
+        setSelected((prev) => (prev && merged.some((o) => o.id === prev.id) ? prev : null));
+      })
       .catch(() => {
         if (alive) setError("Unable to load the review queue.");
+      })
+      .finally(() => {
+        if (alive) setQueueLoading(false);
       });
     return () => {
       alive = false;
@@ -53,7 +68,6 @@ export default function ReviewPage() {
     setSelected(obj);
     setDetail(null);
     setText("");
-    setNote("");
     setMessage(null);
     setError(null);
     setLoading(true);
@@ -94,9 +108,10 @@ export default function ReviewPage() {
     if (!detail) return;
     setBusy(true);
     setError(null);
+    setMessage(null);
     try {
       await api.setStatus(detail.id, "processing");
-      setMessage("Sent back for reprocessing with your note.");
+      setMessage("Sent back for reprocessing.");
       await loadQueue();
       setSelected(null);
     } catch (err) {
@@ -120,31 +135,37 @@ export default function ReviewPage() {
   }
 
   if (authLoading) {
-    return <p className="py-32 text-center text-stone-400">Loading…</p>;
+    return (
+      <div className="container-page py-24">
+        <div className="skeleton mx-auto h-9 w-48" />
+        <div className="skeleton mx-auto mt-4 h-4 w-80" />
+      </div>
+    );
   }
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-24 text-center">
-        <h1 className="font-serif text-3xl font-bold text-brand-dark">The review circle</h1>
-        <p className="mt-3 text-stone-600">
-          Human reviewers verify that AI transcriptions match the original recording before an
-          object can be published. Reviewing is reserved for members who are accepted into the
-          review circle.
-        </p>
-        <div className="mt-8 flex justify-center gap-3">
-          <Link
-            href="/register"
-            className="rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:bg-brand-dark"
-          >
-            Join PearlEcho
-          </Link>
-          <Link
-            href="/login"
-            className="rounded-lg border border-brand/30 bg-white px-6 py-3 font-semibold text-brand-dark hover:bg-brand/10"
-          >
-            Sign in
-          </Link>
+      <div className="container-page py-16 sm:py-24">
+        <div className="card mx-auto max-w-xl p-8 text-center sm:p-10">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand-dark">
+            <LockIcon className="h-7 w-7" />
+          </span>
+          <h1 className="mt-5 font-serif text-3xl font-bold text-brand-dark">
+            The review circle
+          </h1>
+          <p className="mx-auto mt-3 max-w-md leading-relaxed text-muted">
+            Human reviewers verify that AI transcriptions match the original recording before an
+            object can be published. Reviewing is reserved for members accepted into the review
+            circle.
+          </p>
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link href="/register" className="btn btn-primary">
+              Join PearlEcho
+            </Link>
+            <Link href="/login" className="btn btn-secondary">
+              Sign in
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -152,173 +173,264 @@ export default function ReviewPage() {
 
   if (!isReviewer) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16">
-        <h1 className="text-center font-serif text-3xl font-bold text-brand-dark">
-          Become a reviewer
-        </h1>
-        <p className="mt-3 text-center text-stone-600">
-          Reviewers verify that transcripts and translations faithfully represent the original
-          recordings before they are published. Members can apply; an administrator decides.
-        </p>
-        <div className="mt-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-          {applied ? (
-            <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Your application has been submitted and is awaiting an administrator&apos;s decision.
-              You will be able to review once accepted.
-            </p>
-          ) : (
-            <>
-              <label className="mb-1 block text-sm font-semibold text-stone-700">
-                Why do you want to review?
-              </label>
-              <textarea
-                value={statement}
-                onChange={(e) => setStatement(e.target.value)}
-                rows={5}
-                placeholder="Tell us about your knowledge of the language, community or tradition…"
-                className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm"
-              />
-              {error && (
-                <p className="mt-3 rounded-lg bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</p>
+      <div className="hero-surface border-b border-line">
+        <div className="container-page py-12 sm:py-16">
+          <div className="mx-auto grid max-w-4xl gap-8 lg:grid-cols-[1fr_1.1fr] lg:items-start">
+            <div>
+              <p className="eyebrow">Join the review circle</p>
+              <h1 className="mt-2 font-serif text-3xl font-bold text-brand-dark sm:text-4xl">
+                Become a reviewer
+              </h1>
+              <p className="mt-4 leading-relaxed text-muted">
+                Reviewers verify that transcripts and translations faithfully represent the
+                original recordings before they are published. Members can apply; an
+                administrator decides.
+              </p>
+              <div className="card-muted mt-6 space-y-3 p-5 text-sm text-muted">
+                {[
+                  "Listen closely to the original recording.",
+                  "Correct any transcription errors, then approve.",
+                  "Only human-verified objects can be published.",
+                ].map((item) => (
+                  <p key={item} className="flex items-start gap-2.5">
+                    <ShieldCheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-dark" />
+                    {item}
+                  </p>
+                ))}
+              </div>
+            </div>
+
+            <div className="card p-6 sm:p-8">
+              {applied ? (
+                <div className="alert-success text-center">
+                  <CircleCheckIcon className="mx-auto h-8 w-8" />
+                  <p className="mt-3 font-semibold">Application submitted</p>
+                  <p className="mt-1 text-sm leading-relaxed">
+                    An administrator will review your application. You will be able to join the
+                    review queue once accepted.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <label htmlFor="reviewer-statement" className="field-label">
+                    Why do you want to review?
+                  </label>
+                  <textarea
+                    id="reviewer-statement"
+                    value={statement}
+                    onChange={(e) => setStatement(e.target.value)}
+                    rows={6}
+                    placeholder="Tell us about your knowledge of the language, community or tradition..."
+                    className="textarea"
+                  />
+                  <p className="field-hint">
+                    {statement.trim().length < 10
+                      ? "Write at least 10 characters so the administrator can assess your application."
+                      : `${statement.trim().length} characters`}
+                  </p>
+                  {error && (
+                    <p role="alert" className="alert-error mt-4">
+                      {error}
+                    </p>
+                  )}
+                  <button
+                    onClick={() => void apply()}
+                    disabled={busy || statement.trim().length < 10}
+                    className="btn btn-primary mt-4 w-full"
+                  >
+                    {busy ? "Submitting..." : "Apply to review"}
+                  </button>
+                </>
               )}
-              <button
-                onClick={() => void apply()}
-                disabled={busy || statement.trim().length < 10}
-                className="mt-4 w-full rounded-lg bg-brand px-6 py-3 font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
-              >
-                {busy ? "Submitting…" : "Apply to review"}
-              </button>
-            </>
-          )}
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10">
-      <header className="mb-8">
-        <h1 className="font-serif text-3xl font-bold text-brand-dark sm:text-4xl">Review</h1>
-        <p className="mt-2 max-w-2xl text-stone-600">
-          Human-in-the-loop verification. AI transcribes; a person confirms. Only after a human
-          review can an object be verified — and only verified objects can be published.
-        </p>
-      </header>
+    <div>
+      <section className="hero-surface border-b border-line">
+        <div className="container-page py-9 sm:py-11">
+          <p className="eyebrow">Human-in-the-loop verification</p>
+          <h1 className="page-title mt-2">Review</h1>
+          <p className="mt-3 max-w-2xl leading-relaxed text-muted">
+            AI transcribes; a person confirms. Only after a human review can an object be
+            verified — and only verified objects can be published.
+          </p>
+        </div>
+      </section>
 
-      {message && (
-        <p className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          {message}
-        </p>
-      )}
+      <div className="container-page py-8">
+        {message && (
+          <p role="status" className="alert-success mb-6 flex items-center gap-2">
+            <CircleCheckIcon className="h-4 w-4 shrink-0" />
+            {message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="alert-error mb-6">
+            {error}
+          </p>
+        )}
 
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-        <aside className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-stone-500">
-            Queue ({queue.length})
-          </h2>
-          <div className="space-y-2">
-            {queue.map((obj) => (
-              <button
-                key={obj.id}
-                onClick={() => openObject(obj)}
-                className={`w-full rounded-lg border p-3 text-left text-sm transition ${
-                  selected?.id === obj.id
-                    ? "border-brand bg-brand/10"
-                    : "border-stone-200 hover:border-brand/40"
-                }`}
-              >
-                <p className="font-semibold text-stone-800">{obj.title ?? "Untitled"}</p>
-                <p className="mt-0.5 font-mono text-xs text-stone-400">{obj.object_code}</p>
-                <p className="mt-1 text-xs capitalize text-stone-500">
-                  {obj.object_type} · {obj.verification_status.replaceAll("_", " ")}
-                </p>
-              </button>
-            ))}
-            {queue.length === 0 && (
-              <p className="p-4 text-center text-sm text-stone-400">
-                Nothing awaiting review.{" "}
-                <Link href="/archive" className="text-accent hover:underline">Browse the archive</Link>.
-              </p>
-            )}
-          </div>
-        </aside>
-
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-          {loading ? (
-            <div className="flex h-full min-h-[300px] items-center justify-center p-8 text-center text-stone-400">
-              Loading object…
+        <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+          <aside className="card h-fit p-4">
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h2 className="section-label">Queue</h2>
+              <span className="badge-neutral">{queue.length}</span>
             </div>
-          ) : detail ? (
-            <>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-brand-dark">
-                    {detail.title ?? "Untitled"}
-                  </h2>
-                  <p className="font-mono text-xs text-stone-400">{detail.object_code}</p>
+            <div className="space-y-2">
+              {queueLoading &&
+                [0, 1, 2].map((i) => <div key={i} className="skeleton h-20 w-full" />)}
+
+              {!queueLoading &&
+                queue.map((obj) => (
+                  <button
+                    key={obj.id}
+                    onClick={() => void openObject(obj)}
+                    className={`w-full rounded-xl border p-3 text-left text-sm transition ${
+                      selected?.id === obj.id
+                        ? "border-brand bg-brand-soft"
+                        : "border-line bg-surface hover:border-brand/40 hover:bg-surface-muted"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold text-foreground">{obj.title ?? "Untitled"}</p>
+                      <StatusBadge status={obj.status} />
+                    </div>
+                    <p className="mt-1 font-mono text-[11px] text-muted-soft">{obj.object_code}</p>
+                    <p className="mt-1.5 text-xs text-muted">
+                      {typeLabel(obj.object_type)} · {humanize(obj.verification_status)}
+                    </p>
+                  </button>
+                ))}
+
+              {!queueLoading && queue.length === 0 && (
+                <div className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center">
+                  <CircleCheckIcon className="mx-auto h-8 w-8 text-success" />
+                  <p className="mt-3 text-sm font-medium text-foreground">
+                    Nothing awaiting review
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">
+                    The queue is empty — a healthy archive.
+                  </p>
+                  <Link href="/archive" className="link mt-3 inline-block text-xs">
+                    Browse the archive
+                  </Link>
                 </div>
-                <Link href={`/object/${detail.id}`} className="text-sm font-semibold text-accent hover:underline">
-                  Open object →
-                </Link>
-              </div>
-
-              {detail.media_assets[0]?.media_type === "audio" && (
-                <audio
-                  controls
-                  preload="metadata"
-                  crossOrigin="use-credentials"
-                  src={api.mediaUrl(detail.id, detail.media_assets[0].id)}
-                  className="mb-5 w-full"
-                />
               )}
-
-              <label className="mb-1 block text-sm font-semibold text-stone-700">
-                Transcript — verify or correct, then approve
-              </label>
-              <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={8}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm leading-relaxed"
-              />
-              <label className="mt-3 mb-1 block text-sm font-semibold text-stone-700">
-                Note to the contributor / model (optional)
-              </label>
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                rows={2}
-                placeholder="e.g. 'Slight mis-transcription of the greeting in stanza 2'"
-                className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm"
-              />
-
-              {error && <p className="mt-3 rounded-lg bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</p>}
-
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button
-                  onClick={approve}
-                  disabled={busy}
-                  className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
-                >
-                  {busy ? "Verifying..." : "✓ Verify & approve"}
-                </button>
-                <button
-                  onClick={requestFix}
-                  disabled={busy}
-                  className="rounded-lg border border-amber-400 bg-amber-50 px-5 py-2.5 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 disabled:opacity-50"
-                >
-                  Send back for reprocessing
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="flex h-full min-h-[300px] items-center justify-center p-8 text-center text-stone-400">
-              {queue.length === 0
-                ? "The review queue is empty — a healthy archive."
-                : "Select an item from the queue to review it."}
             </div>
-          )}
-        </section>
+          </aside>
+
+          <section className="card min-h-[420px] p-5 sm:p-6">
+            {loading ? (
+              <div className="space-y-4">
+                <div className="skeleton h-7 w-1/2" />
+                <div className="skeleton h-4 w-1/3" />
+                <div className="skeleton h-14 w-full" />
+                <div className="skeleton h-40 w-full" />
+              </div>
+            ) : detail ? (
+              <>
+                <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="badge-brand">{typeLabel(detail.object_type)}</span>
+                      <VerificationBadge status={detail.verification_status} />
+                    </div>
+                    <h2 className="mt-2 font-serif text-2xl font-bold text-brand-dark">
+                      {detail.title ?? "Untitled"}
+                    </h2>
+                    <p className="mt-1 font-mono text-xs text-muted-soft">{detail.object_code}</p>
+                  </div>
+                  <Link href={`/object/${detail.id}`} className="link text-sm">
+                    Open object →
+                  </Link>
+                </div>
+
+                {detail.media_assets[0]?.media_type === "audio" && (
+                  <div className="mb-5">
+                    <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                      <FileTextIcon className="h-4 w-4" />
+                      Original recording
+                    </p>
+                    <audio
+                      controls
+                      preload="metadata"
+                      crossOrigin="use-credentials"
+                      src={api.mediaUrl(detail.id, detail.media_assets[0].id)}
+                      className="w-full"
+                    />
+                  </div>
+                )}
+                {detail.media_assets[0]?.media_type === "video" && (
+                  <div className="mb-5">
+                    <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                      <FileTextIcon className="h-4 w-4" />
+                      Original recording
+                    </p>
+                    <video
+                      controls
+                      preload="metadata"
+                      crossOrigin="use-credentials"
+                      src={api.mediaUrl(detail.id, detail.media_assets[0].id)}
+                      className="w-full rounded-xl"
+                    />
+                  </div>
+                )}
+
+                <label htmlFor="review-transcript" className="field-label">
+                  Transcript — verify or correct, then approve
+                </label>
+                <textarea
+                  id="review-transcript"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  rows={9}
+                  className="textarea"
+                />
+                <p className="field-hint">
+                  Compare the text carefully with the recording. Approving saves this as a
+                  human-reviewed transcript.
+                </p>
+
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <button
+                    onClick={() => void approve()}
+                    disabled={busy || !text.trim()}
+                    className="btn btn-success"
+                  >
+                    <CheckIcon className="h-4 w-4" />
+                    {busy ? "Verifying..." : "Verify & approve"}
+                  </button>
+                  <button
+                    onClick={() => void requestFix()}
+                    disabled={busy}
+                    className="btn btn-warning"
+                  >
+                    <ArrowLeftIcon className="h-4 w-4" />
+                    Send back for reprocessing
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex min-h-[380px] flex-col items-center justify-center px-6 text-center">
+                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted text-muted">
+                  <BookOpenIcon className="h-7 w-7" />
+                </span>
+                <p className="mt-4 font-serif text-xl font-bold text-brand-dark">
+                  Select an item from the queue
+                </p>
+                <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted">
+                  Open a submission to listen to the original, check the transcript and approve
+                  or send it back.
+                </p>
+              </div>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

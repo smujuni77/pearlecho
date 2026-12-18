@@ -2,6 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import {
+  CircleCheckIcon,
+  MicIcon,
+  PauseIcon,
+  PlayIcon,
+  StopIcon,
+  TrashIcon,
+} from "@/components/icons";
+
 interface RecorderProps {
   onRecorded: (file: File | null) => void;
 }
@@ -125,39 +134,69 @@ export default function Recorder({ onRecorded }: RecorderProps) {
       setAudioUrl(null);
     }
     setDone(false);
+    setElapsed(0);
     onRecorded(null);
   }
 
   function format(s: number) {
-    const m = Math.floor(s / 60).toString().padStart(2, "0");
+    const m = Math.floor(s / 60)
+      .toString()
+      .padStart(2, "0");
     const sec = (s % 60).toString().padStart(2, "0");
     return `${m}:${sec}`;
   }
 
   if (!supported) {
     return (
-      <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Live recording is not supported in this browser. Please upload an audio file instead.
+      <p className="alert-warning flex items-start gap-2.5">
+        <MicIcon className="mt-0.5 h-4 w-4 shrink-0" />
+        <span>
+          Live recording is not supported in this browser. Please upload an audio file instead.
+        </span>
       </p>
     );
   }
 
   if (!recording && !done) {
     return (
-      <div>
-        <button
-          type="button"
-          onClick={start}
-          disabled={starting}
-          className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
-        >
-          <span className="h-2.5 w-2.5 rounded-full bg-white animate-pulse" />
-          {starting ? "Requesting microphone..." : "Start recording"}
-        </button>
-        {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
+      <div className="rounded-xl border border-dashed border-line-strong bg-surface-muted/40 p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-dark">
+              <MicIcon className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-foreground">Record in your browser</p>
+              <p className="mt-0.5 max-w-md text-xs leading-relaxed text-muted">
+                Find a quiet space and speak or sing clearly. You can listen back before attaching
+                the recording — nothing is uploaded until you save the object.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={start}
+            disabled={starting}
+            className="btn btn-primary shrink-0"
+          >
+            <span
+              aria-hidden="true"
+              className={`h-2.5 w-2.5 rounded-full bg-brand-contrast ${
+                starting ? "animate-pulse" : ""
+              }`}
+            />
+            {starting ? "Requesting microphone..." : "Start recording"}
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="alert-error mt-3">
+            {error}
+          </p>
+        )}
         {permissionDenied && (
-          <p className="mt-2 text-xs text-stone-500">
-            Tip: click the padlock in the address bar to re-enable the microphone.
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Tip: click the padlock icon in your browser&apos;s address bar to re-enable the
+            microphone for this site.
           </p>
         )}
       </div>
@@ -165,48 +204,71 @@ export default function Recorder({ onRecorded }: RecorderProps) {
   }
 
   return (
-    <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
-      <div className="mb-3 flex items-center gap-3">
-        <span className={`h-3 w-3 rounded-full ${recording ? (paused ? "bg-amber-500" : "animate-pulse bg-rose-500") : "bg-stone-400"}`} />
-        <span className="font-mono text-lg font-semibold tabular-nums text-stone-700">
+    <div className="rounded-xl border border-line bg-surface-muted/60 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <span
+          aria-hidden="true"
+          className={`relative flex h-3 w-3 shrink-0 ${
+            recording && !paused
+              ? "rounded-full bg-rose-500"
+              : recording && paused
+                ? "rounded-full bg-warning"
+                : "rounded-full bg-success"
+          }`}
+        >
+          {recording && !paused && (
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-70" />
+          )}
+        </span>
+        <span className="font-mono text-xl font-semibold tabular-nums text-foreground">
           {format(elapsed)}
         </span>
-        <span className="text-sm text-stone-500">
-          {recording ? (paused ? "Paused" : "Recording…") : "Ready"}
+        <span
+          aria-live="polite"
+          className={
+            recording && !paused
+              ? "badge-danger"
+              : recording && paused
+                ? "badge-warning"
+                : "badge-success"
+          }
+        >
+          {recording ? (paused ? "Paused" : "Recording…") : "Recording captured"}
         </span>
       </div>
 
-      {audioUrl && (
-        <audio controls src={audioUrl} className="mb-3 w-full" />
-      )}
+      {audioUrl && <audio controls src={audioUrl} className="mt-4 w-full" />}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         {recording ? (
           <>
             {paused ? (
-              <button type="button" onClick={resume}
-                className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">
+              <button type="button" onClick={resume} className="btn btn-primary">
+                <PlayIcon className="h-4 w-4" />
                 Resume
               </button>
             ) : (
-              <button type="button" onClick={pause}
-                className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100">
+              <button type="button" onClick={pause} className="btn btn-secondary">
+                <PauseIcon className="h-4 w-4" />
                 Pause
               </button>
             )}
-            <button type="button" onClick={stop}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700">
-              ■ Stop
+            <button type="button" onClick={stop} className="btn btn-danger">
+              <StopIcon className="h-4 w-4" />
+              Stop
             </button>
           </>
         ) : (
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-emerald-700">✓ Recording captured</span>
-            <button type="button" onClick={discard}
-              className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-600 hover:bg-stone-100">
+          <>
+            <span className="flex items-center gap-1.5 text-sm font-medium text-success">
+              <CircleCheckIcon className="h-4 w-4" />
+              Ready to attach
+            </span>
+            <button type="button" onClick={discard} className="btn btn-secondary btn-sm">
+              <TrashIcon className="h-3.5 w-3.5" />
               Discard
             </button>
-          </div>
+          </>
         )}
       </div>
     </div>
