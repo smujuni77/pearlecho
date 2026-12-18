@@ -51,17 +51,44 @@ def prepare_database():
 
 
 def _ensure_test_database(url: str) -> None:
-    host = "localhost"
-    admin_user = os.environ.get("PG_SUPERUSER", "postgres")
-    admin_pass = os.environ.get("PG_SUPERPASSWORD", "m@Trix549")
+    import re
+    from urllib.parse import urlparse
+
     import psycopg
 
-    conn = psycopg.connect(f"host={host} user={admin_user} password={admin_pass} dbname=postgres")
+    # If the dedicated test database already exists and is reachable, no
+    # superuser credentials are needed.
+    try:
+        conn = psycopg.connect(url.replace("postgresql+psycopg://", "postgresql://"))
+        conn.close()
+        return
+    except Exception:
+        pass
+
+    parsed = urlparse(url.replace("+psycopg", ""))
+    dbname = (parsed.path or "/mizizi_test").lstrip("/") or "mizizi_test"
+    owner = parsed.username or "mizizi"
+    if not re.fullmatch(r"[A-Za-z0-9_]+", dbname) or not re.fullmatch(r"[A-Za-z0-9_]+", owner):
+        raise RuntimeError("Unsafe test database name or owner.")
+
+    admin_user = os.environ.get("PG_SUPERUSER", "postgres")
+    admin_pass = os.environ.get("PG_SUPERPASSWORD")
+    if not admin_pass:
+        raise RuntimeError(
+            "Test database is unreachable and PG_SUPERPASSWORD is not set, so it cannot be created."
+        )
+    conn = psycopg.connect(
+        host=parsed.hostname or "localhost",
+        port=parsed.port or 5432,
+        user=admin_user,
+        password=admin_pass,
+        dbname="postgres",
+    )
     conn.autocommit = True
     with conn.cursor() as cur:
-        cur.execute("SELECT 1 FROM pg_database WHERE datname = 'mizizi_test'")
+        cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (dbname,))
         if cur.fetchone() is None:
-            cur.execute("CREATE DATABASE mizizi_test OWNER mizizi")
+            cur.execute(f'CREATE DATABASE "{dbname}" OWNER "{owner}"')
     conn.close()
 
 
@@ -69,6 +96,18 @@ def _ensure_test_database(url: str) -> None:
 def client():
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def _isolate_state(client):
+    """Clear cookies from the shared TestClient and shared rate-limit counters."""
+    from app.core.ratelimit import reset_rate_limits
+
+    client.cookies.clear()
+    reset_rate_limits()
+    yield
+    client.cookies.clear()
+    reset_rate_limits()
 
 
 @pytest.fixture(scope="session")
@@ -105,6 +144,7 @@ def member(client, reference_ids):
     )
     assert resp.status_code == 201, resp.text
     data = resp.json()
+    client.cookies.clear()
     return {
         "token": data["access_token"],
         "headers": _account(data["access_token"]),
@@ -136,6 +176,7 @@ def admin(client, reference_ids):
     with SessionLocal() as db:
         user = _make_direct_user(db, "admin@example.com", "admin", display_name="Admin")
         token = auth_service.create_session(db, user)
+    client.cookies.clear()
     return {"token": token, "headers": _account(token), "user": user}
 
 
@@ -147,4 +188,5 @@ def reviewer(client, reference_ids):
     with SessionLocal() as db:
         user = _make_direct_user(db, "reviewer@example.com", "reviewer", display_name="Reviewer")
         token = auth_service.create_session(db, user)
+    client.cookies.clear()
     return {"token": token, "headers": _account(token), "user": user}

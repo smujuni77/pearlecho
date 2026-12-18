@@ -1,17 +1,19 @@
 """Media, transcription, translation, permission, consent, provenance,
 derivative and relationship sub-resources of a Cultural Object."""
 
-import hashlib
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import access
+from app.core import access, security
+from app.core.config import settings
+from app.core.cookies import creator_key_cookie_name
 from app.core.database import get_db
-from app.core.deps import get_current_user, get_optional_user, get_optional_user_anywhere
+from app.core.deps import get_current_user, get_optional_user
+from app.core.ratelimit import limiter
 from app.core.storage import get_storage
 from app.models import (
     Consent,
@@ -19,13 +21,14 @@ from app.models import (
     CulturalRelationship,
     Derivative,
     Language,
+    MediaAsset,
     Permission,
     ProvenanceEvent,
     Transcription,
     Translation,
     User,
 )
-from app.models.enums import ProvenanceEventType
+from app.models.enums import ProvenanceEventType, VerificationStatus
 from app.schemas.cultural_object import (
     ConsentRead,
     DerivativeRead,
@@ -80,9 +83,12 @@ def _require_creator_key(obj: CulturalObject, creator_key: str | None) -> None:
     if not creator_key:
         raise HTTPException(
             status_code=403,
-            detail="Granting public access needs the creator key. Send it in the X-Creator-Key header.",
+            detail=(
+                "Granting public access needs the creator key. Send it in the "
+                "X-Creator-Key header or hold the creator-key cookie for this object."
+            ),
         )
-    if hashlib.sha256(creator_key.encode("utf-8")).hexdigest() != obj.creator_key_hash:
+    if not security.verify_creator_key(creator_key, obj.creator_key_hash):
         raise HTTPException(status_code=403, detail="Invalid creator key. Permission changes denied.")
 
 
@@ -112,13 +118,31 @@ async def upload_media(
 ):
     obj = _require_object(db, object_id)
     _require_manage(user, obj)
-    data = await file.read()
+    if settings.rate_limit_enabled and not limiter.allow(
+        db, f"upload:{user.id}", settings.upload_rate_limit_per_minute, 60
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many uploads. Please try again later.",
+            headers={"Retry-After": "60"},
+        )
+    data = bytearray()
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        data.extend(chunk)
+        if len(data) > settings.max_upload_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File too large. The limit is {settings.max_upload_bytes} bytes.",
+            )
     if not data:
         raise HTTPException(status_code=422, detail="Empty file")
     uploaded = media_service.UploadedFile(
         filename=file.filename or "recording.bin",
         content_type=file.content_type or "application/octet-stream",
-        data=data,
+        data=bytes(data),
         size=len(data),
     )
     asset = media_service.attach_media(db, object_id, uploaded, is_original=True)
@@ -140,33 +164,38 @@ def get_media(
     asset_id: uuid.UUID,
     range_header: str | None = Header(default=None, alias="Range"),
     db: Session = Depends(get_db),
-    user: User | None = Depends(get_optional_user_anywhere),
+    user: User | None = Depends(get_optional_user),
 ):
     """Stream a media asset with HTTP Range support.
 
     Browsers fetch media through a plain ``<audio>``/``<video>`` URL, so the
-    session token is accepted via a ``?token=`` query parameter as well as the
-    ``Authorization`` header. Requests for published objects are anonymous;
-    requests for objects in the review pipeline require the creator's or a
-    reviewer/admin's token.
+    HttpOnly session cookie authenticates the request; API clients may send
+    the ``Authorization`` header instead. Session tokens are never accepted in
+    the URL. Requests for published objects are anonymous; requests for objects
+    in the review pipeline require the creator's or a reviewer/admin's session.
     """
     obj = _require_object(db, object_id)
     _require_view(user, obj)
     data, mime = media_service.stream_media(object_id, asset_id, db, storage=get_storage())
     content_type = mime or "application/octet-stream"
+    disposition = "attachment" if mime is None else None
     cache = (
         "public, max-age=31536000, immutable"
         if obj.status in access.PUBLIC_STATUSES
         else "private, no-store"
     )
-    return _media_response(data, content_type, range_header, cache)
+    return _media_response(data, content_type, range_header, cache, disposition=disposition)
 
 
 _RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 
 def _media_response(
-    data: bytes, content_type: str, range_header: str | None, cache_control: str
+    data: bytes,
+    content_type: str,
+    range_header: str | None,
+    cache_control: str,
+    disposition: str | None = None,
 ) -> Response:
     """Build a media response honouring a single-byte-range request.
 
@@ -176,6 +205,8 @@ def _media_response(
     """
     size = len(data)
     headers = {"Accept-Ranges": "bytes", "Cache-Control": cache_control}
+    if disposition:
+        headers["Content-Disposition"] = disposition
 
     if range_header:
         match = _RANGE_RE.match(range_header.strip())
@@ -192,7 +223,11 @@ def _media_response(
                 return Response(
                     status_code=416,
                     media_type=content_type,
-                    headers={"Content-Range": f"bytes */{size}", "Cache-Control": cache_control},
+                    headers={
+                        "Content-Range": f"bytes */{size}",
+                        "Cache-Control": cache_control,
+                        **({"Content-Disposition": disposition} if disposition else {}),
+                    },
                 )
             chunk = data[start : end + 1]
             headers.update(
@@ -205,6 +240,18 @@ def _media_response(
 
     headers["Content-Length"] = str(size)
     return Response(content=data, media_type=content_type, headers=headers)
+
+
+_VERIFICATION_STATUSES = {s.value for s in VerificationStatus}
+_PROVENANCE_EVENT_TYPES = {e.value for e in ProvenanceEventType}
+
+
+def _require_verification_status(value: str | None) -> None:
+    if value is not None and value not in _VERIFICATION_STATUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid verification status. Must be one of: {sorted(_VERIFICATION_STATUSES)}",
+        )
 
 
 # --- Transcriptions -------------------------------------------------------
@@ -231,6 +278,20 @@ def create_transcription(
 ):
     obj = _require_object(db, object_id)
     _require_manage(user, obj)
+    _require_verification_status(payload.verification_status)
+    if payload.media_asset_id is not None:
+        asset = db.execute(
+            select(MediaAsset).where(
+                MediaAsset.id == payload.media_asset_id,
+                MediaAsset.cultural_object_id == obj.id,
+            )
+        ).scalars().first()
+        if asset is None:
+            raise HTTPException(
+                status_code=422, detail="That media asset does not belong to this object."
+            )
+    if payload.language_id is not None and db.get(Language, payload.language_id) is None:
+        raise HTTPException(status_code=422, detail="Unknown language.")
     transcription = Transcription(
         cultural_object_id=obj.id,
         media_asset_id=payload.media_asset_id,
@@ -270,6 +331,7 @@ def update_transcription(
 ):
     obj = _require_object(db, object_id)
     _require_manage(user, obj)
+    _require_verification_status(payload.verification_status)
     transcription = _get_subresource(db, Transcription, object_id, transcription_id)
     if payload.text is not None:
         transcription.text = payload.text
@@ -337,6 +399,12 @@ def create_translation(
 ):
     obj = _require_object(db, object_id)
     _require_manage(user, obj)
+    _require_verification_status(payload.verification_status)
+    if payload.source_transcription_id is not None:
+        _get_subresource(db, Transcription, object_id, payload.source_transcription_id)
+    for language_id in (payload.source_language_id, payload.target_language_id):
+        if language_id is not None and db.get(Language, language_id) is None:
+            raise HTTPException(status_code=422, detail="Unknown language.")
     translation = Translation(
         cultural_object_id=obj.id,
         source_transcription_id=payload.source_transcription_id,
@@ -401,12 +469,15 @@ def get_permissions(
 def upsert_permissions(
     object_id: uuid.UUID,
     payload: PermissionUpdate,
+    request: Request,
     x_creator_key: str | None = Header(default=None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     obj = _require_object(db, object_id)
-    _require_creator(obj, user, payload, x_creator_key)
+    # An explicit header wins over the object-scoped HttpOnly cookie.
+    creator_key = x_creator_key or request.cookies.get(creator_key_cookie_name(object_id))
+    _require_creator(obj, user, payload, creator_key)
     perm = db.execute(
         select(Permission).where(Permission.cultural_object_id == object_id)
     ).scalars().first()
@@ -486,6 +557,11 @@ def add_provenance(
 ):
     obj = _require_object(db, object_id)
     _require_manage(user, obj)
+    if payload.event_type not in _PROVENANCE_EVENT_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid provenance event type. Must be one of: {sorted(_PROVENANCE_EVENT_TYPES)}",
+        )
     event = create_provenance_event(
         db, obj.id, payload.event_type, actor=payload.actor, description=payload.description,
         metadata=payload.metadata,
@@ -584,7 +660,9 @@ def list_relationships(
     ).scalars().all()
     result = []
     for rel in rows:
-        target = cultural_object_service.get_object_or_404(db, rel.target_object_id)
+        target = db.get(CulturalObject, rel.target_object_id)
+        if target is None or not access.can_view(user, target):
+            continue
         result.append(
             RelationshipRead(
                 id=rel.id,
@@ -609,7 +687,9 @@ def create_relationship(
 ):
     obj = _require_object(db, object_id)
     _require_manage(user, obj)
-    cultural_object_service.get_object_or_404(db, payload.target_object_id)
+    target_obj = cultural_object_service.get_object_or_404(db, payload.target_object_id)
+    if not access.can_view(user, target_obj):
+        raise HTTPException(status_code=403, detail="You cannot link to an object you cannot view.")
     rel = CulturalRelationship(
         source_object_id=obj.id,
         target_object_id=payload.target_object_id,

@@ -6,6 +6,7 @@ random tokens; only their SHA-256 hash is stored in the database.
 
 import base64
 import hashlib
+import hmac
 import secrets
 
 _SCRYPT_N = 2**14
@@ -38,17 +39,31 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, stored: str) -> bool:
     try:
         _, n, r, p, salt_b64, hash_b64 = stored.split("$")
+        n_int, r_int, p_int = int(n), int(r), int(p)
+        # Bound the work factors so a corrupted/tampered hash cannot turn a
+        # login into a CPU/memory denial-of-service.
+        if not (2**10 <= n_int <= 2**20 and 1 <= r_int <= 32 and 1 <= p_int <= 16):
+            return False
         dk = hashlib.scrypt(
             password.encode("utf-8"),
             salt=base64.b64decode(salt_b64),
-            n=int(n),
-            r=int(r),
-            p=int(p),
+            n=n_int,
+            r=r_int,
+            p=p_int,
             dklen=32,
         )
         return secrets.compare_digest(dk, base64.b64decode(hash_b64))
     except (ValueError, TypeError):
         return False
+
+
+def hash_creator_key(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def verify_creator_key(key: str, expected_hash: str) -> bool:
+    """Constant-time comparison of a creator key against its stored hash."""
+    return hmac.compare_digest(hash_creator_key(key), expected_hash)
 
 
 def new_session_token() -> tuple[str, str]:

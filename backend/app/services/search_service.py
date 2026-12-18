@@ -6,45 +6,40 @@ V2 (optional): pgvector semantic search — used only when the ``vector``
 extension is available, so the core archive never depends on it.
 """
 
-import uuid
+import math
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core import access
-from app.models import CulturalObject, Transcription, Language, Community, User
-
-_SEARCHABLE = (
-    CulturalObject.title,
-    CulturalObject.description,
-    CulturalObject.object_code,
-)
+from app.models import CulturalObject, Transcription, User
 
 
-def _fts_query(q: str) -> str:
-    # Simple tsquery from a user string, guarding against syntax injection.
-    tokens = [t for t in q.replace("'", " ").split() if t]
-    if not tokens:
-        return ""
-    return " & ".join(t.replace(":", " ") for t in tokens)
+def escape_like(value: str) -> str:
+    """Escape LIKE wildcards so user input matches literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def like_pattern(value: str) -> str:
+    return f"%{escape_like(value)}%"
 
 
 def fulltext_search(
     db: Session, q: str, limit: int = 20, user: User | None = None
 ) -> list[CulturalObject]:
-    like = f"%{q}%"
+    like = like_pattern(q)
     scope = CulturalObject.status.in_(access.visible_statuses(user))
     stmt = (
         select(CulturalObject)
         .where(
             scope,
             or_(
-                CulturalObject.title.ilike(like),
-                CulturalObject.description.ilike(like),
-                CulturalObject.object_code.ilike(like),
+                CulturalObject.title.ilike(like, escape="\\"),
+                CulturalObject.description.ilike(like, escape="\\"),
+                CulturalObject.object_code.ilike(like, escape="\\"),
                 CulturalObject.id.in_(
                     select(Transcription.cultural_object_id).where(
-                        Transcription.text.ilike(like),
+                        Transcription.text.ilike(like, escape="\\"),
                         Transcription.verification_status.in_(
                             ["human_reviewed", "community_verified", "expert_verified"]
                         ),
@@ -66,21 +61,36 @@ def vector_available(db: Session) -> bool:
         return False
 
 
-def semantic_search(db: Session, query_embedding: list[float], limit: int = 20) -> list[CulturalObject]:
-    """pgvector cosine similarity search (requires the vector extension)."""
+def semantic_search(
+    db: Session,
+    query_embedding: list[float],
+    limit: int = 20,
+    user: User | None = None,
+) -> list[CulturalObject]:
+    """pgvector cosine similarity search (requires the vector extension).
+
+    Applies the same published-only visibility scope as full-text search so
+    semantic results can never leak private/review-pipeline objects.
+    """
     if not vector_available(db):
         return []
-    vec = "[" + ",".join(str(float(x)) for x in query_embedding) + "]"
+    values = [float(x) for x in query_embedding]
+    if not values or not all(math.isfinite(x) for x in values):
+        return []
+    vec = "[" + ",".join(repr(x) for x in values) + "]"
+    statuses = sorted(access.visible_statuses(user))
     stmt = text(
         """
         SELECT co.* FROM cultural_objects co
         JOIN transcriptions t ON t.cultural_object_id = co.id
-        WHERE co.visibility IN ('public', 'educational', 'community')
+        WHERE co.status = ANY(:statuses)
         ORDER BY t.embedding <=> :vec::vector
         LIMIT :limit
         """
     )
-    rows = db.execute(stmt, {"vec": vec, "limit": limit}).mappings().all()
+    rows = db.execute(
+        stmt, {"vec": vec, "limit": limit, "statuses": statuses}
+    ).mappings().all()
     return [CulturalObject(**dict(r)) for r in rows]
 
 
@@ -90,7 +100,7 @@ def search(
     """Returns (results, mode) where mode is 'fts' or 'vector'."""
     embedding = _try_embedding(q)
     if embedding is not None and vector_available(db):
-        results = semantic_search(db, embedding, limit)
+        results = semantic_search(db, embedding, limit, user=user)
         if results:
             return results, "vector"
     return fulltext_search(db, q, limit, user=user), "fts"

@@ -2,13 +2,20 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.cookies import (
+    clear_session_cookies,
+    new_csrf_token,
+    set_csrf_cookie,
+    set_session_cookies,
+)
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_admin
+from app.core.deps import get_current_session, get_current_user, require_admin
+from app.core.ratelimit import limiter
 from app.models import CulturalObject, ReviewerApplication, User
 from app.schemas.auth import (
     AuthResponse,
@@ -52,26 +59,80 @@ def _application_read(app: ReviewerApplication) -> ReviewerApplicationRead:
     )
 
 
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/register", response_model=AuthResponse, status_code=201)
-def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    if settings.rate_limit_enabled and not limiter.allow(
+        db,
+        f"register:{_client_ip(request)}",
+        settings.register_rate_limit_per_minute,
+        60,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many registration attempts. Please try again later.",
+            headers={"Retry-After": "60"},
+        )
     user, token = auth_service.register_user(db, payload)
-    return AuthResponse(access_token=token, user=_user_read(user))
+    csrf_token = set_session_cookies(response, token)
+    return AuthResponse(access_token=token, user=_user_read(user), csrf_token=csrf_token)
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
-    user, token = auth_service.login(db, payload.email, payload.password)
-    return AuthResponse(access_token=token, user=_user_read(user))
+def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    fail_key = f"login-fail:{_client_ip(request)}:{payload.email.lower()}"
+    if settings.rate_limit_enabled:
+        failures = limiter.count(db, fail_key, settings.login_lockout_seconds)
+        if failures >= settings.login_max_failures:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed sign-in attempts. Please try again later.",
+                headers={"Retry-After": str(settings.login_lockout_seconds)},
+            )
+    try:
+        user, token = auth_service.login(db, payload.email, payload.password)
+    except HTTPException as exc:
+        if exc.status_code == 401 and settings.rate_limit_enabled:
+            limiter.record(db, fail_key, settings.login_lockout_seconds)
+        raise
+    if settings.rate_limit_enabled:
+        limiter.clear(db, fail_key)
+    csrf_token = set_session_cookies(response, token)
+    return AuthResponse(access_token=token, user=_user_read(user), csrf_token=csrf_token)
+
+
+@router.get("/csrf", response_model=dict)
+def csrf_token(request: Request, response: Response):
+    """Return the CSRF double-submit token, setting the cookie if missing."""
+    token = request.cookies.get(settings.csrf_cookie_name)
+    if not token:
+        token = new_csrf_token()
+        set_csrf_cookie(response, token)
+    return {"csrf_token": token}
 
 
 @router.post("/logout", response_model=dict)
 def logout_endpoint(
-    creds: HTTPAuthorizationCredentials | None = Depends(HTTPBearer(auto_error=False)),
+    response: Response,
+    session: tuple[User, str] = Depends(get_current_session),
     db: Session = Depends(get_db),
 ):
-    if creds is None:
-        raise HTTPException(status_code=401, detail="Not signed in.")
-    auth_service.revoke_session(db, creds.credentials)
+    _, token = session
+    auth_service.revoke_session(db, token)
+    clear_session_cookies(response)
     return {"ok": True, "detail": "Signed out."}
 
 

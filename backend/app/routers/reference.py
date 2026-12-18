@@ -7,7 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import Community, Contributor, Language, Place
+from app.core.deps import require_admin
+from app.models import Community, Contributor, Language, Place, User
 from app.schemas.community import CommunityCreate, CommunityRead, CommunityUpdate
 from app.schemas.contributor import ContributorCreate, ContributorRead, ContributorUpdate
 from app.schemas.language import LanguageCreate, LanguageRead, LanguageUpdate
@@ -29,7 +30,11 @@ def _router(model, schema_read, schema_create, schema_update, route_name: str, s
         return db.execute(select(model).order_by(model.name)).scalars().all()
 
     @router.post("", response_model=schema_read, status_code=201)
-    def create(payload: schema_create, db: Session = Depends(get_db)):
+    def create(
+        payload: schema_create,
+        _: User = Depends(require_admin),
+        db: Session = Depends(get_db),
+    ):
         item = model(**payload.model_dump())
         db.add(item)
         db.commit()
@@ -41,7 +46,12 @@ def _router(model, schema_read, schema_create, schema_update, route_name: str, s
         return _get_or_404(db, model, item_id)
 
     @router.patch("/{item_id}", response_model=schema_read)
-    def update(item_id: uuid.UUID, payload: schema_update, db: Session = Depends(get_db)):
+    def update(
+        item_id: uuid.UUID,
+        payload: schema_update,
+        _: User = Depends(require_admin),
+        db: Session = Depends(get_db),
+    ):
         item = _get_or_404(db, model, item_id)
         for field, value in payload.model_dump(exclude_unset=True).items():
             if value is not None or field in ("anonymous",):
@@ -51,7 +61,11 @@ def _router(model, schema_read, schema_create, schema_update, route_name: str, s
         return item
 
     @router.delete("/{item_id}", status_code=204)
-    def delete(item_id: uuid.UUID, db: Session = Depends(get_db)):
+    def delete(
+        item_id: uuid.UUID,
+        _: User = Depends(require_admin),
+        db: Session = Depends(get_db),
+    ):
         item = _get_or_404(db, model, item_id)
         db.delete(item)
         db.commit()

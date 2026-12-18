@@ -11,8 +11,7 @@ cares where bytes actually live.
 
 from __future__ import annotations
 
-import io
-import os
+import re
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -45,18 +44,45 @@ class StorageBackend(ABC):
     def public_url(self, key: str) -> str | None: ...
 
 
+_UNSAFE_FILENAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def sanitize_filename(filename: str, fallback: str = "file", max_length: int = 120) -> str:
+    """Reduce an untrusted upload filename to a safe single path segment."""
+    name = (filename or "").replace("\\", "/")
+    name = name.rsplit("/", 1)[-1]
+    name = _UNSAFE_FILENAME_CHARS.sub("_", name).strip("._")
+    if not name:
+        name = fallback
+    if len(name) > max_length:
+        stem, dot, ext = name.rpartition(".")
+        if dot and 0 < len(ext) <= 10:
+            name = f"{stem[: max_length - len(ext) - 1]}.{ext}"
+        else:
+            name = name[:max_length]
+    return name or fallback
+
+
 class LocalStorage(StorageBackend):
     """Filesystem-backed storage for local development and tests."""
 
     def __init__(self, root: str = "./data") -> None:
         self.root = Path(root)
+        self._resolved_root = self.root.resolve()
 
     def _path(self, key: str) -> Path:
-        # Prevent path traversal.
-        safe = Path(key)
-        if ".." in safe.parts:
+        # Prevent path traversal, absolute paths and symlink escapes.
+        if not key or "\x00" in key or "\\" in key or ":" in key:
             raise StorageError("invalid key")
-        return self.root / safe
+        safe = Path(key)
+        if safe.is_absolute() or ".." in safe.parts or "." in safe.parts:
+            raise StorageError("invalid key")
+        candidate = (self.root / safe).resolve()
+        try:
+            candidate.relative_to(self._resolved_root)
+        except ValueError as exc:
+            raise StorageError("invalid key") from exc
+        return candidate
 
     def put(self, key: str, data: bytes, content_type: str | None = None) -> str:
         path = self._path(key)
@@ -162,6 +188,8 @@ def build_object_key(object_code: str, kind: str, filename: str) -> str:
     originals/MZ-UG-LGD-STORY-00000001/<uuid>-<filename>
     derivatives/MZ-UG-LGD-STORY-00000001/<uuid>-<filename>
     """
-    safe_name = os.path.basename(filename).replace(" ", "_")
+    safe_kind = re.sub(r"[^a-z]", "", kind.lower()) or "originals"
+    safe_code = _UNSAFE_FILENAME_CHARS.sub("_", object_code).strip("._") or "object"
+    safe_name = sanitize_filename(filename)
     unique = uuid.uuid4().hex[:8]
-    return f"{kind}/{object_code}/{unique}-{safe_name}"
+    return f"{safe_kind}/{safe_code}/{unique}-{safe_name}"

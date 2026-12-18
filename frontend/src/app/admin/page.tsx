@@ -321,8 +321,9 @@ export default function AdminPage() {
       {tab === "keys" && (
         <section>
           <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            The escrow ledger — a copy of every creator key, held by the PearlEcho Administrator so
-            contributors can recover lost keys. Only administrators can see these.
+            The escrow ledger records an encrypted copy of every creator key for recovery. Keys
+            are never displayed here: issuing a request emails the key directly to the
+            contributor&apos;s registered address.
           </p>
           <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm">
             <table className="w-full text-left text-sm">
@@ -330,8 +331,8 @@ export default function AdminPage() {
                 <tr className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                   <th className="px-4 py-3">Object</th>
                   <th className="px-4 py-3">Creator</th>
-                  <th className="px-4 py-3">Creator key</th>
                   <th className="px-4 py-3">Escrowed</th>
+                  <th className="px-4 py-3">Last issued</th>
                 </tr>
               </thead>
               <tbody>
@@ -342,13 +343,11 @@ export default function AdminPage() {
                       <p className="font-medium text-stone-700">{k.object_title ?? "Untitled"}</p>
                     </td>
                     <td className="px-4 py-3 text-stone-600">{k.user_email ?? "—"}</td>
-                    <td className="px-4 py-3">
-                      <code className="rounded bg-stone-100 px-2 py-1 font-mono text-xs text-brand-dark">
-                        {k.key}
-                      </code>
-                    </td>
                     <td className="px-4 py-3 text-xs text-stone-400">
                       {new Date(k.created_at).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-stone-400">
+                      {k.last_issued_at ? new Date(k.last_issued_at).toLocaleString() : "—"}
                     </td>
                   </tr>
                 ))}

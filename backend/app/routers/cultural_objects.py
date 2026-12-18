@@ -2,10 +2,11 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core import access
+from app.core.cookies import clear_creator_key_cookie, set_creator_key_cookie
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_optional_user
 from app.models import CulturalObject, User
@@ -38,8 +39,16 @@ def _require_manage(user: User | None, obj: CulturalObject) -> None:
 
 
 @router.post("", response_model=CulturalObjectCreated, status_code=201)
-def create_object(payload: CulturalObjectCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def create_object(
+    payload: CulturalObjectCreate,
+    response: Response,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     obj = cultural_object_service.create_cultural_object(db, payload, user=user)
+    # Keep the key in an HttpOnly cookie scoped to this object so the creating
+    # browser can manage permissions without persisting the key in JS storage.
+    set_creator_key_cookie(response, obj.id, obj._creator_key)
     return CulturalObjectCreated(
         id=obj.id,
         object_code=obj.object_code,
@@ -149,6 +158,7 @@ def publish_check(
 @router.delete("/{object_id}", response_model=dict)
 def delete_object(
     object_id: uuid.UUID,
+    response: Response,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -160,4 +170,5 @@ def delete_object(
     object's creator — or an administrator enforcing policy — can do this.
     """
     code = cultural_object_service.delete_object(db, object_id, actor=user.email, user=user)
+    clear_creator_key_cookie(response, object_id)
     return {"ok": True, "detail": f"Object {code} permanently deleted.", "object_code": code}

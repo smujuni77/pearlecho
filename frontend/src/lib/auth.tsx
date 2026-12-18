@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 
-import { api, clearToken, setToken } from "./api";
+import { api } from "./api";
 import type { RegisterPayload, User } from "./types";
 
 interface AuthContextValue {
@@ -30,16 +30,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    if (!api.getToken()) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
     try {
       const me = await api.auth.me();
       setUser(me);
     } catch {
-      clearToken();
       setUser(null);
     } finally {
       setLoading(false);
@@ -48,25 +42,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    const token = api.getToken();
-    Promise.resolve().then(() => {
-      if (!token) {
-        if (alive) setLoading(false);
-        return;
-      }
+    Promise.resolve().then(() =>
       api.auth
         .me()
         .then((me) => {
           if (alive) setUser(me);
         })
         .catch(() => {
-          clearToken();
           if (alive) setUser(null);
         })
         .finally(() => {
           if (alive) setLoading(false);
-        });
-    });
+        })
+    );
     return () => {
       alive = false;
     };
@@ -74,14 +62,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await api.auth.login(email, password);
-    setToken(data.access_token);
     setUser(data.user);
     return data.user;
   }, []);
 
   const register = useCallback(async (payload: RegisterPayload) => {
     const data = await api.auth.register(payload);
-    setToken(data.access_token);
     setUser(data.user);
     return data.user;
   }, []);
@@ -90,9 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.auth.logout();
     } catch {
-      /* the session is cleared client-side regardless */
+      /* the session cookie is cleared server-side when possible */
     }
-    clearToken();
     setUser(null);
   }, []);
 

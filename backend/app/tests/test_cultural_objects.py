@@ -93,28 +93,44 @@ def _upload_audio(client, obj, member, data=b"playable-audio-bytes"):
     ).json()
 
 
-def test_reviewer_can_stream_review_media_via_query_token(client, reference_ids, member, reviewer):
+def test_reviewer_can_stream_review_media_with_session_cookie(client, reference_ids, member, reviewer):
     """The review player must be able to hear the audio: the browser fetches a
-    plain URL, so the reviewer's token is passed as a query parameter."""
+    plain URL and authenticates with the HttpOnly session cookie."""
     obj = _create_object(client, reference_ids, member["headers"])
     upload = _upload_audio(client, obj, member)
     assert obj["status"] == "draft"
 
-    stream = client.get(
-        f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}?token={reviewer['token']}"
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "reviewer@example.com", "password": "password123"},
     )
+    assert login.status_code == 200, login.text
+    stream = client.get(f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}")
     assert stream.status_code == 200, stream.text
     assert stream.content == b"playable-audio-bytes"
     assert stream.headers["cache-control"] == "private, no-store"
+    client.cookies.clear()
 
 
-def test_creator_can_stream_own_review_media_via_query_token(client, reference_ids, member):
+def test_creator_can_stream_own_review_media_with_bearer(client, reference_ids, member):
     obj = _create_object(client, reference_ids, member["headers"])
     upload = _upload_audio(client, obj, member)
     stream = client.get(
-        f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}?token={member['token']}"
+        f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}",
+        headers=member["headers"],
     )
     assert stream.status_code == 200, stream.text
+
+
+def test_media_query_token_is_not_accepted(client, reference_ids, member, reviewer):
+    """Session tokens in URLs leak into logs/history; only header/cookie auth works."""
+    obj = _create_object(client, reference_ids, member["headers"])
+    upload = _upload_audio(client, obj, member)
+    client.cookies.clear()
+    stream = client.get(
+        f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}?token={reviewer['token']}"
+    )
+    assert stream.status_code == 403
 
 
 def test_anonymous_cannot_stream_review_media(client, reference_ids, member):
@@ -137,9 +153,11 @@ def test_other_member_cannot_stream_review_media(client, reference_ids, member):
             "community_ids": [reference_ids["community"]],
         },
     )
-    other_token = other.json()["access_token"]
+    other_headers = {"Authorization": f"Bearer {other.json()['access_token']}"}
+    client.cookies.clear()
     stream = client.get(
-        f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}?token={other_token}"
+        f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}",
+        headers=other_headers,
     )
     assert stream.status_code == 403
 
@@ -159,9 +177,9 @@ def test_media_range_requests_return_partial_content(client, reference_ids, memb
     obj = _create_object(client, reference_ids, member["headers"])
     data = b"0123456789abcdefghij"  # 20 bytes
     upload = _upload_audio(client, obj, member, data=data)
-    url = f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}?token={member['token']}"
+    url = f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}"
 
-    stream = client.get(url, headers={"Range": "bytes=5-9"})
+    stream = client.get(url, headers={**member["headers"], "Range": "bytes=5-9"})
     assert stream.status_code == 206
     assert stream.content == b"56789"
     assert stream.headers["content-range"] == "bytes 5-9/20"
@@ -172,14 +190,14 @@ def test_media_range_requests_return_partial_content(client, reference_ids, memb
 def test_media_open_ended_range_and_invalid_range(client, reference_ids, member):
     obj = _create_object(client, reference_ids, member["headers"])
     upload = _upload_audio(client, obj, member, data=b"0123456789")
-    url = f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}?token={member['token']}"
+    url = f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}"
 
-    suffix = client.get(url, headers={"Range": "bytes=-4"})
+    suffix = client.get(url, headers={**member["headers"], "Range": "bytes=-4"})
     assert suffix.status_code == 206
     assert suffix.content == b"6789"
     assert suffix.headers["content-range"] == "bytes 6-9/10"
 
-    invalid = client.get(url, headers={"Range": "bytes=50-60"})
+    invalid = client.get(url, headers={**member["headers"], "Range": "bytes=50-60"})
     assert invalid.status_code == 416
     assert invalid.headers["content-range"] == "bytes */10"
 
@@ -197,7 +215,8 @@ def test_octet_stream_audio_upload_gets_playable_content_type(client, reference_
     stream = client.get(f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}")
     assert stream.status_code == 403  # still gated while in review
     stream = client.get(
-        f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}?token={member['token']}"
+        f"/api/v1/cultural-objects/{obj['id']}/media/{upload['id']}",
+        headers=member["headers"],
     )
     assert stream.status_code == 200
     assert stream.headers["content-type"].startswith("audio/")
@@ -451,6 +470,8 @@ def test_search_finds_by_keyword_and_transcription(client, reference_ids, member
 
 def test_only_creator_can_grant_public_access(client, reference_ids, member):
     obj = _create_object(client, reference_ids, member["headers"])
+    # Simulate a browser that does not hold the object-scoped creator-key cookie.
+    client.cookies.clear()
 
     # No key → denied.
     no_key = client.put(
@@ -690,6 +711,43 @@ def test_creator_can_delete_own_object(client, reference_ids, member):
     assert gone.status_code == 404
     mine = client.get("/api/v1/auth/me/objects", headers=member["headers"]).json()
     assert not any(o["id"] == obj["id"] for o in mine)
+
+
+def test_create_object_sets_http_only_creator_key_cookie(client, reference_ids, member):
+    resp = client.post(
+        "/api/v1/cultural-objects",
+        json={
+            "object_type": "story",
+            "title": "Cookie creator key",
+            "original_language_id": reference_ids["luganda"],
+            "community_id": reference_ids["community"],
+            "place_id": reference_ids["place"],
+        },
+        headers=member["headers"],
+    )
+    assert resp.status_code == 201, resp.text
+    obj = resp.json()
+    cookie_name = f"mizizi_ck_{obj['id']}"
+    cookies = [c for c in resp.headers.get_list("set-cookie") if c.startswith(f"{cookie_name}=")]
+    assert cookies, resp.headers.get_list("set-cookie")
+    assert "HttpOnly" in cookies[0]
+    assert f"Path=/api/v1/cultural-objects/{obj['id']}" in cookies[0]
+
+    # The cookie authorises public-access changes for this object without a header.
+    ok = client.put(
+        f"/api/v1/cultural-objects/{obj['id']}/permissions",
+        json={"public_access": True},
+        headers=member["headers"],
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["public_access"] is True
+
+    deleted = client.delete(
+        f"/api/v1/cultural-objects/{obj['id']}", headers=member["headers"]
+    )
+    assert deleted.status_code == 200, deleted.text
+    cleared = [c for c in deleted.headers.get_list("set-cookie") if c.startswith(f"{cookie_name}=")]
+    assert cleared
 
 
 def test_delete_requires_creator_or_admin(client, reference_ids, member, reviewer):

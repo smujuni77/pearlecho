@@ -266,6 +266,7 @@ export default function ReviewPage() {
                 <audio
                   controls
                   preload="metadata"
+                  crossOrigin="use-credentials"
                   src={api.mediaUrl(detail.id, detail.media_assets[0].id)}
                   className="mb-5 w-full"
                 />

@@ -126,10 +126,39 @@ copy .env.example .env.local    # Windows  (cp .env.example .env.local on macOS/
 npm run dev                     # http://localhost:3000
 ```
 
-`NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000/api/v1`) must match the
-backend port — if you run uvicorn on another port (e.g. `--port 8001`), update
-`.env.local` and restart `npm run dev`. The backend allows `http://localhost:3000`
-via `CORS_ORIGINS` in `backend/.env`.
+By default the frontend calls the API on its own origin at `/api/v1`; `next.config.ts`
+proxies `/api/*` to `BACKEND_ORIGIN` (default `http://127.0.0.1:8000`). That keeps the
+HttpOnly session cookie and the CSRF double-submit cookie first-party, so logins survive
+page reloads without tokens in `localStorage`. If uvicorn runs on another port set
+`BACKEND_ORIGIN` in `frontend/.env.local`. Setting `NEXT_PUBLIC_API_BASE_URL` to a full
+absolute URL bypasses the proxy; in that deployment the API must be same-site over HTTPS
+with `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` (or a shared parent-domain setup),
+and `CORS_ORIGINS` must list the frontend origin.
+
+### Security notes (deployment)
+
+- **Creator-key escrow encryption at rest.** `creator_key_escrows` stores only Fernet
+  ciphertext. Set `ESCROW_ENCRYPTION_KEY` (or `SECRET_KEY`) to a long random value in
+  production; the development default is rejected when `APP_ENV=production`. Keys are
+  never returned by the admin ledger — the recovery flow decrypts in-process only to
+  email the key to the contributor's registered address.
+- **Cookie sessions + CSRF.** Login/register set the HttpOnly `mizizi_session` cookie and
+  a readable `mizizi_csrf` cookie. Cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE`
+  requests must send `X-CSRF-Token` matching the CSRF cookie. `Authorization: Bearer`
+  continues to work for API clients. Cookies are `Secure` by default when
+  `APP_ENV=production` (override with `COOKIE_SECURE`, `COOKIE_SAMESITE=strict|lax|none`).
+- **Creator key cookie.** Creating an object also sets an HttpOnly, object-scoped cookie
+  `mizizi_ck_<object_id>` (Path `/api/v1/cultural-objects/<object_id>`) so the creating
+  browser can grant public access without persisting the key in JavaScript. The plaintext
+  key is still shown exactly once in the creation response and is recoverable via the
+  admin recovery flow. Session tokens are never accepted in media URLs.
+- **Shared rate limiting.** Lockout/throttle counters live in the `rate_limit_counters`
+  table so every worker enforces the same limits. Set `RATE_LIMIT_BACKEND=memory` only
+  for a single-process development fallback.
+- **Other knobs:** `DOCS_ENABLED`, `ALLOWED_HOSTS`, `MAX_REQUEST_BYTES` (2 MB default),
+  `MAX_UPLOAD_BYTES` (50 MB default), `SECURITY_HSTS`, `LOGIN_MAX_FAILURES`,
+  `LOGIN_LOCKOUT_SECONDS`, `REGISTER_RATE_LIMIT_PER_MINUTE`,
+  `UPLOAD_RATE_LIMIT_PER_MINUTE`; frontend `NEXT_ENABLE_HSTS=1`.
 
 Screens (per the concept-notes blueprint):
 
@@ -144,9 +173,9 @@ Screens (per the concept-notes blueprint):
 
 ### 4. Tests and checks
 
-Backend — pytest runs against a dedicated `mizizi_test` database (created automatically
-when the Postgres superuser is reachable; override with `TEST_DATABASE_URL`, and
-`PG_SUPERUSER` / `PG_SUPERPASSWORD` if the defaults don't match your Postgres):
+Backend — pytest runs against a dedicated `mizizi_test` database (if it does not exist yet,
+set `PG_SUPERUSER` / `PG_SUPERPASSWORD` so it can be created; override the target with
+`TEST_DATABASE_URL`):
 
 ```bash
 cd backend
@@ -168,7 +197,8 @@ npm run build
 | "Unable to reach the ... API" in the UI      | Start the backend and make sure `NEXT_PUBLIC_API_BASE_URL` matches its port                                      |
 | Database connection error on backend startup | Start PostgreSQL (`docker compose up -d` or the local service); check `DATABASE_URL` in `backend/.env`           |
 | `alembic upgrade head` fails                 | The database/role must exist (step 1); run migrations from `backend/`                                            |
-| 403 when changing an object's permissions    | Requests need the object's `X-Creator-Key` header (returned once at creation; recoverable via the administrator) |
+| 403 when changing an object's permissions    | The creating browser's object-scoped creator-key cookie, or an `X-Creator-Key` header, is required (key shown once at creation; recoverable via the administrator) |
+| 401/403 after signing in on a custom origin | Use the default `/api/v1` proxy or configure `CORS_ORIGINS`, `COOKIE_SECURE` and `COOKIE_SAMESITE` for your deployment |
 
 ## Cultural Object model
 

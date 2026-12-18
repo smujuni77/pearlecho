@@ -12,12 +12,13 @@ import uuid
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core import access
+from app.core.crypto import encrypt_creator_key
 from app.models import Community, CulturalObject, Language, Place, Contributor, Permission, ProvenanceEvent, Transcription, User
 from app.models.creator_key import CreatorKeyEscrow
-from app.models.enums import ObjectStatus, ProvenanceEventType, VerificationStatus
+from app.models.enums import ObjectStatus, ProvenanceEventType, VerificationStatus, Visibility
 from app.schemas.cultural_object import (
     CulturalObjectCreate,
     CulturalObjectStatusUpdate,
@@ -26,22 +27,34 @@ from app.schemas.cultural_object import (
 from app.services import object_code
 from app.services.provenance_service import create_provenance_event
 
+_VISIBILITY_VALUES = {v.value for v in Visibility}
+
+
+def _validate_visibility(value: str | None) -> None:
+    if value is not None and value not in _VISIBILITY_VALUES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid visibility. Must be one of: {sorted(_VISIBILITY_VALUES)}",
+        )
+
 
 def _load_options():
+    # To-one relations are joined; to-many collections use selectinload so a
+    # large object does not multiply rows into a cartesian product.
     return (
         joinedload(CulturalObject.original_language),
         joinedload(CulturalObject.community),
         joinedload(CulturalObject.place),
         joinedload(CulturalObject.contributor),
-        joinedload(CulturalObject.media_assets),
-        joinedload(CulturalObject.transcriptions),
-        joinedload(CulturalObject.translations),
+        selectinload(CulturalObject.media_assets),
+        selectinload(CulturalObject.transcriptions),
+        selectinload(CulturalObject.translations),
         joinedload(CulturalObject.cultural_context),
-        joinedload(CulturalObject.permissions),
-        joinedload(CulturalObject.consents),
-        joinedload(CulturalObject.provenance_events),
-        joinedload(CulturalObject.derivatives),
-        joinedload(CulturalObject.tags),
+        selectinload(CulturalObject.permissions),
+        selectinload(CulturalObject.consents),
+        selectinload(CulturalObject.provenance_events),
+        selectinload(CulturalObject.derivatives),
+        selectinload(CulturalObject.tags),
     )
 
 
@@ -89,14 +102,15 @@ def create_cultural_object(
     db: Session, payload: CulturalObjectCreate, user: User | None = None
 ) -> CulturalObject:
     _validate_background(db, payload, user)
+    _validate_visibility(payload.visibility)
     code = object_code.generate_object_code(
         db,
         object_type=payload.object_type.value,
         language_id=payload.original_language_id,
     )
     # A fresh creator credential for this object. The plaintext key is returned
-    # to the creator exactly once AND escrowed with the Mizizi Administrator,
-    # so a lost key can be recovered on request.
+    # to the creator exactly once (and set in an object-scoped HttpOnly cookie)
+    # while the escrow ledger stores only an encrypted copy for recovery.
     creator_key = secrets.token_urlsafe(24)
     obj = CulturalObject(
         object_code=code,
@@ -120,12 +134,13 @@ def create_cultural_object(
     # Default permissions: preservation only, everything else requires consent.
     db.add(Permission(cultural_object_id=obj.id, preservation=True))
 
-    # Escrow the plaintext key with the administrator so it can be recovered.
+    # Escrow an encrypted copy so a lost key can be recovered without ever
+    # persisting usable plaintext key material at rest.
     db.add(
         CreatorKeyEscrow(
             cultural_object_id=obj.id,
             user_id=user.id if user else None,
-            key=creator_key,
+            encrypted_key=encrypt_creator_key(creator_key),
         )
     )
 
@@ -139,15 +154,16 @@ def create_cultural_object(
     )
     db.commit()
     db.refresh(obj)
-    _notify_admins_of_new_object(db, obj, creator_key, user)
+    _notify_admins_of_new_object(db, obj, user)
     return obj
 
 
-def _notify_admins_of_new_object(db: Session, obj: CulturalObject, creator_key: str, user: User | None) -> None:
+def _notify_admins_of_new_object(db: Session, obj: CulturalObject, user: User | None) -> None:
     """Tell the administrators that a new creator key has been escrowed.
 
-    Delivery is best-effort: in development the message is logged to the
-    console, so the flow is observable without an SMTP relay.
+    The notification deliberately omits the key itself: the escrow ledger holds
+    only ciphertext and keys leave the server solely through the recovery email
+    flow to the contributor's registered address. Delivery is best-effort.
     """
     from app.core.mail import send_email
     from app.models import ADMIN
@@ -155,13 +171,12 @@ def _notify_admins_of_new_object(db: Session, obj: CulturalObject, creator_key: 
     subject = f"[Mizizi] Creator key escrowed — {obj.object_code}"
     text = (
         f"A new Cultural Object has been created and its creator key has been "
-        f"escrowed for safekeeping.\n\n"
+        f"escrowed (encrypted) for safekeeping.\n\n"
         f"Object:     {obj.object_code}\n"
         f"Title:      {obj.title or '(untitled)'}\n"
-        f"Creator:    {user.email if user else 'system/seed'}\n"
-        f"Creator key: {creator_key}\n\n"
-        f"The key is also stored in the admin escrow ledger and can be issued "
-        f"to the creator on request."
+        f"Creator:    {user.email if user else 'system/seed'}\n\n"
+        f"The key is stored encrypted in the admin escrow ledger; issue it from "
+        f"the admin console only when the contributor requests recovery."
     )
     admins = db.execute(select(User).where(User.role == ADMIN)).scalars().all()
     for admin in admins:
@@ -202,21 +217,16 @@ def list_cultural_objects(
         query = query.where(CulturalObject.status == status)
         count_query = count_query.where(CulturalObject.status == status)
     if q:
-        like = f"%{q}%"
-        query = query.where(
-            or_(
-                CulturalObject.title.ilike(like),
-                CulturalObject.description.ilike(like),
-                CulturalObject.object_code.ilike(like),
-            )
+        from app.services.search_service import like_pattern
+
+        like = like_pattern(q)
+        cond = or_(
+            CulturalObject.title.ilike(like, escape="\\"),
+            CulturalObject.description.ilike(like, escape="\\"),
+            CulturalObject.object_code.ilike(like, escape="\\"),
         )
-        count_query = count_query.where(
-            or_(
-                CulturalObject.title.ilike(like),
-                CulturalObject.description.ilike(like),
-                CulturalObject.object_code.ilike(like),
-            )
-        )
+        query = query.where(cond)
+        count_query = count_query.where(cond)
 
     if language:
         lang = db.execute(select(Language).where(Language.iso_639_3 == language)).scalars().first()
@@ -248,6 +258,7 @@ def update_cultural_object(
 ) -> CulturalObject:
     obj = get_object_or_404(db, object_id)
     _validate_background(db, payload, user)
+    _validate_visibility(payload.visibility)
     changed = False
     for field in ("title", "description", "original_language_id", "community_id", "place_id", "contributor_id", "visibility"):
         value = getattr(payload, field, None)
@@ -433,10 +444,12 @@ def list_all_objects(
     query = select(CulturalObject).options(joinedload(CulturalObject.creator_user))
     count_query = select(func.count()).select_from(CulturalObject)
     if q:
-        like = f"%{q}%"
+        from app.services.search_service import like_pattern
+
+        like = like_pattern(q)
         cond = or_(
-            CulturalObject.title.ilike(like),
-            CulturalObject.object_code.ilike(like),
+            CulturalObject.title.ilike(like, escape="\\"),
+            CulturalObject.object_code.ilike(like, escape="\\"),
         )
         query = query.where(cond)
         count_query = count_query.where(cond)

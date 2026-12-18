@@ -5,11 +5,13 @@ request here; an administrator then emails the escrowed key back to their
 registered address from the admin console.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.ratelimit import limiter
 from app.models import User
 from app.schemas.admin import CreatorKeyRequestCreate, CreatorKeyRequestRead
 from app.services import creator_key_service
@@ -24,6 +26,14 @@ def request_key(
     db: Session = Depends(get_db),
 ):
     """Ask the Mizizi Administrator to email your creator key back."""
+    if settings.rate_limit_enabled and not limiter.allow(
+        db, f"creator-key-request:{user.id}", 10, 60
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many key requests. Please try again later.",
+            headers={"Retry-After": "60"},
+        )
     req = creator_key_service.create_key_request(db, user, payload.object_id)
     obj = req.cultural_object
     return CreatorKeyRequestRead(

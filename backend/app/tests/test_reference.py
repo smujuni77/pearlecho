@@ -22,20 +22,28 @@ def test_places_seeded(client):
     assert len(resp.json()) >= 5
 
 
-def test_contributor_crud(client):
+def test_contributor_crud(client, admin):
     created = client.post(
         "/api/v1/contributors",
         json={"display_name": "Test Collector", "anonymous": False, "role": "researcher"},
+        headers=admin["headers"],
     )
     assert created.status_code == 201, created.text
     cid = created.json()["id"]
     updated = client.patch(
-        f"/api/v1/contributors/{cid}", json={"role": "senior researcher"}
+        f"/api/v1/contributors/{cid}",
+        json={"role": "senior researcher"},
+        headers=admin["headers"],
     )
     assert updated.status_code == 200
     assert updated.json()["role"] == "senior researcher"
+    deleted = client.delete(f"/api/v1/contributors/{cid}", headers=admin["headers"])
+    assert deleted.status_code == 204
 
 
-def test_language_unique_constraint(client):
-    resp = client.post("/api/v1/languages", json={"name": "Luganda"})
-    assert resp.status_code in (409, 500)
+def test_language_mutations_require_admin(client, admin):
+    payload = {"name": "Luganda"}
+    anon = client.post("/api/v1/languages", json=payload)
+    assert anon.status_code == 401
+    dup = client.post("/api/v1/languages", json=payload, headers=admin["headers"])
+    assert dup.status_code == 409

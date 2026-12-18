@@ -216,6 +216,7 @@ export interface AuthResponse {
   access_token: string;
   token_type: string;
   user: User;
+  csrf_token?: string | null;
 }
 
 export interface ReviewerApplication {
@@ -281,7 +282,6 @@ export interface CreatorKey {
   object_title?: string | null;
   user_id?: string | null;
   user_email?: string | null;
-  key: string;
   last_issued_at?: string | null;
   created_at: string;
 }

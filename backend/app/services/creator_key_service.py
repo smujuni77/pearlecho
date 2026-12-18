@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.crypto import EscrowCryptoError, decrypt_creator_key
 from app.models import User
 from app.models.creator_key import CreatorKeyEscrow, CreatorKeyRequest
 from app.services import cultural_object_service
@@ -125,6 +126,14 @@ def issue_key(db: Session, admin: User, request_id: uuid.UUID) -> CreatorKeyRequ
     escrow = _require_escrow(db, request.cultural_object_id)
     obj = escrow.cultural_object
 
+    try:
+        plaintext_key = decrypt_creator_key(escrow.encrypted_key)
+    except EscrowCryptoError:
+        raise HTTPException(
+            status_code=500,
+            detail="The escrowed creator key could not be decrypted. Check the server's escrow encryption settings.",
+        )
+
     from app.core.mail import send_email
 
     sent = send_email(
@@ -134,7 +143,7 @@ def issue_key(db: Session, admin: User, request_id: uuid.UUID) -> CreatorKeyRequ
             f"Hello {requester.display_name or requester.email},\n\n"
             f"The Mizizi Administrator has issued the creator key for your Cultural Object "
             f"{obj.object_code} — {obj.title or '(untitled)'}.\n\n"
-            f"Creator key: {escrow.key}\n\n"
+            f"Creator key: {plaintext_key}\n\n"
             "Use this key to grant public access to the object from your account. "
             "Keep it somewhere safe — it is the only credential that unlocks public access.\n\n"
             "So the stories don't disappear.\nMizizi Archive"

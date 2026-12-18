@@ -1,8 +1,8 @@
 """Admin and creator-key schemas.
 
 The admin surface exposes moderation data that never appears on the public API:
-every user account, every object across all users, the escrowed creator keys,
-and the pending key-issue requests.
+every user account, every object across all users, escrow metadata for creator
+keys (never the keys themselves), and the pending key-issue requests.
 """
 
 import uuid
@@ -55,7 +55,7 @@ class AdminUserList(BaseModel):
 
 
 class CreatorKeyRead(BaseModel):
-    """The administrator's escrowed copy of a creator key."""
+    """Escrow ledger metadata. The key itself is encrypted and never returned."""
 
     id: uuid.UUID
     cultural_object_id: uuid.UUID
@@ -63,7 +63,6 @@ class CreatorKeyRead(BaseModel):
     object_title: str | None = None
     user_id: uuid.UUID | None = None
     user_email: str | None = None
-    key: str
     last_issued_at: datetime | None = None
     created_at: datetime
 

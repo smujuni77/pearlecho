@@ -1,5 +1,6 @@
 """Authentication and authorization service."""
 
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -22,6 +23,10 @@ from app.models import (
 from app.schemas.auth import RegisterRequest
 
 SESSION_TTL = timedelta(days=30)
+
+# A valid hash checked when the account does not exist, so failed logins take
+# the same scrypt work whether or not the email is registered.
+_DUMMY_PASSWORD_HASH = security.hash_password(secrets.token_urlsafe(16))
 
 
 def _now() -> datetime:
@@ -107,7 +112,10 @@ def register_user(db: Session, payload: RegisterRequest) -> tuple[User, str]:
 
 def login(db: Session, email: str, password: str) -> tuple[User, str]:
     user = db.execute(select(User).where(func.lower(User.email) == email.lower())).scalars().first()
-    if user is None or not security.verify_password(password, user.password_hash):
+    if user is None:
+        security.verify_password(password, _DUMMY_PASSWORD_HASH)
+        raise HTTPException(status_code=401, detail="Incorrect email or password.")
+    if not security.verify_password(password, user.password_hash):
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
     return user, create_session(db, user)
 

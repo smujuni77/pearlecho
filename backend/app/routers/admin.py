@@ -11,9 +11,10 @@ where the Mizizi Administrator can:
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
+from app.core.cookies import clear_creator_key_cookie
 from app.core.database import get_db
 from app.core.deps import require_admin
 from app.models import User
@@ -95,7 +96,6 @@ def _escrow_read(db: Session, escrow) -> CreatorKeyRead:
         object_title=obj.title,
         user_id=escrow.user_id,
         user_email=user_email,
-        key=escrow.key,
         last_issued_at=escrow.last_issued_at,
         created_at=escrow.created_at,
     )
@@ -125,11 +125,13 @@ def list_objects(
 @router.delete("/objects/{object_id}", response_model=DeleteResponse)
 def delete_object(
     object_id: uuid.UUID,
+    response: Response,
     user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     """Permanently remove an object that violates archive policy."""
     cultural_object_service.delete_object(db, object_id, actor=user.email, user=user)
+    clear_creator_key_cookie(response, object_id)
     return DeleteResponse(
         ok=True,
         detail="Object permanently removed from the archive.",

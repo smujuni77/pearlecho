@@ -51,13 +51,6 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
   const latestTranscript = obj.transcriptions[0];
   const latestTranslation = obj.translations[0];
   const publicPermission = obj.permissions.find((p) => p.public_access);
-  const hasStoredKey = (() => {
-    try {
-      return !!localStorage.getItem(`mizizi:creator:${obj.id}`);
-    } catch {
-      return false;
-    }
-  })();
 
   async function doPublish() {
     if (!obj) return;
@@ -78,13 +71,7 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
 
   async function grantPublicAccess() {
     if (!obj) return;
-    let stored: string | null = null;
-    try {
-      stored = localStorage.getItem(`mizizi:creator:${obj.id}`);
-    } catch {
-      /* ignore */
-    }
-    const key = (stored ?? keyInput).trim();
+    const key = keyInput.trim();
     setPermBusy(true);
     setPermMsg(null);
     try {
@@ -187,6 +174,7 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
             <audio
               controls
               preload="metadata"
+              crossOrigin="use-credentials"
               src={api.mediaUrl(obj.id, original.id)}
               className="w-full"
             />
@@ -194,6 +182,7 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
             <video
               controls
               preload="metadata"
+              crossOrigin="use-credentials"
               src={api.mediaUrl(obj.id, original.id)}
               className="w-full rounded-lg"
             />
@@ -309,18 +298,19 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
               <>
                 <p className="text-xs text-stone-500">
                   Public access can only be granted by the object&apos;s creator, using the
-                  creator key returned when the object was created.
+                  creator key returned when the object was created. If you created it in this
+                  browser the key is already held securely; otherwise paste it below.
                 </p>
                 <div className="flex gap-2">
                   <input
                     value={keyInput}
                     onChange={(e) => setKeyInput(e.target.value)}
-                    placeholder={hasStoredKey ? "Creator key (from this browser)" : "Paste your creator key"}
+                    placeholder="Paste your creator key (optional in this browser)"
                     className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm"
                   />
                   <button
                     onClick={grantPublicAccess}
-                    disabled={permBusy || (!hasStoredKey && !keyInput.trim())}
+                    disabled={permBusy}
                     className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
                   >
                     {permBusy ? "Granting..." : "Grant access"}

@@ -17,11 +17,51 @@ class Settings(BaseSettings):
     # Application
     app_name: str = "Mizizi"
     app_env: str = "development"
-    debug: bool = True
+    debug: bool = False
     api_v1_prefix: str = "/api/v1"
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
+
+    # Security
+    docs_enabled: bool = True
+    allowed_hosts: list[str] = Field(default_factory=lambda: ["*"])
+    max_request_bytes: int = 2 * 1024 * 1024
+    max_upload_bytes: int = 50 * 1024 * 1024
+    rate_limit_enabled: bool = True
+    rate_limit_backend: str = "database"  # "database" (shared) | "memory"
+    login_max_failures: int = 5
+    login_lockout_seconds: int = 900
+    register_rate_limit_per_minute: int = 60
+    upload_rate_limit_per_minute: int = 120
+    security_hsts: bool = False
+
+    # Sessions & cookies. Session and creator-key cookies are HttpOnly; the CSRF
+    # cookie is intentionally readable by the frontend for double-submit.
+    session_cookie_name: str = "mizizi_session"
+    csrf_cookie_name: str = "mizizi_csrf"
+    cookie_secure: bool | None = None  # None => secure only in production
+    cookie_samesite: str = "lax"
+    session_cookie_max_age: int = 30 * 24 * 60 * 60
+    creator_key_cookie_max_age: int = 30 * 24 * 60 * 60
+
+    # Creator-key escrow encryption at rest. Set ESCROW_ENCRYPTION_KEY (or
+    # SECRET_KEY) in production; the key is derived with SHA-256 into a Fernet key.
+    secret_key: str = "change-me-in-production"
+    escrow_encryption_key: str | None = None
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() in {"production", "prod"}
+
+    @property
+    def cookie_secure_flag(self) -> bool:
+        return self.cookie_secure if self.cookie_secure is not None else self.is_production
+
+    @property
+    def cookie_samesite_value(self) -> str:
+        value = (self.cookie_samesite or "lax").strip().lower()
+        return value if value in {"lax", "strict", "none"} else "lax"
 
     # Database
     database_url: str = "postgresql+psycopg://mizizi:mizizi@localhost:5432/mizizi"

@@ -5,8 +5,9 @@ Object. The plaintext key is returned to the creator exactly once and, in
 addition, **escrowed with the Mizizi Administrator** so it can be recovered if
 the contributor loses it.
 
-- :class:`CreatorKeyEscrow` — the administrator's copy of the plaintext key.
-  Only administrators can read it (via the admin endpoints) or issue it.
+- :class:`CreatorKeyEscrow` — the administrator's encrypted copy of the key.
+  The ciphertext is never returned by the API; it is decrypted only in-process
+  when an administrator issues a recovery email to the contributor.
 - :class:`CreatorKeyRequest` — a contributor's request to have their key emailed
   back to their registered address. An administrator reviews and issues it.
 """
@@ -24,10 +25,11 @@ from app.core.database import Base
 
 
 class CreatorKeyEscrow(Base):
-    """The administrator's stored copy of an object's creator key.
+    """The administrator's encrypted copy of an object's creator key.
 
-    The plaintext is deliberately held out of the public object representation;
-    it is only reachable through the admin-only endpoints.
+    Only ciphertext is persisted. The admin ledger exposes escrow metadata
+    (which object, which creator, when issued) but never the key itself; keys
+    are delivered only by the server-side recovery email flow.
     """
 
     __tablename__ = "creator_key_escrows"
@@ -39,7 +41,7 @@ class CreatorKeyEscrow(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    key: Mapped[str] = mapped_column(Text, nullable=False)
+    encrypted_key: Mapped[str] = mapped_column(Text, nullable=False)
     # last_issued_at records the most recent time the key was emailed out.
     last_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

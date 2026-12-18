@@ -47,14 +47,34 @@ def test_admin_can_delete_any_object(client, reference_ids, member, admin):
     assert gone.status_code == 404
 
 
-def test_creator_key_is_escrowed_with_admin(client, reference_ids, member, admin):
+def test_creator_key_is_escrowed_encrypted_with_admin(client, reference_ids, member, admin):
+    from sqlalchemy import select
+
+    from app.core.crypto import decrypt_creator_key
+    from app.core.database import SessionLocal
+    from app.models import CreatorKeyEscrow
+
     obj = _create(client, reference_ids, member["headers"])
     ledger = client.get("/api/v1/admin/creator-keys", headers=admin["headers"]).json()
     row = next(e for e in ledger if e["cultural_object_id"] == obj["id"])
     assert row["object_code"] == obj["object_code"]
     assert row["user_email"] == member["user"]["email"]
-    # The plaintext key is held by the administrator for recovery.
-    assert row["key"] == obj["creator_key"]
+    # The ledger exposes metadata only; plaintext keys never leave the server.
+    assert "key" not in row
+
+    with SessionLocal() as db:
+        escrow = (
+            db.execute(
+                select(CreatorKeyEscrow).where(
+                    CreatorKeyEscrow.cultural_object_id == obj["id"]
+                )
+            )
+            .scalars()
+            .one()
+        )
+        assert escrow.encrypted_key != obj["creator_key"]
+        assert obj["creator_key"] not in escrow.encrypted_key
+        assert decrypt_creator_key(escrow.encrypted_key) == obj["creator_key"]
 
 
 def test_creator_key_request_and_issue_flow(client, reference_ids, member, admin):
@@ -67,6 +87,7 @@ def test_creator_key_request_and_issue_flow(client, reference_ids, member, admin
               "language_ids": [reference_ids["luganda"]]},
     ).json()
     other_headers = {"Authorization": f"Bearer {other['access_token']}"}
+    client.cookies.clear()
     denied = client.post(
         "/api/v1/creator-keys/requests",
         json={"object_id": obj["id"]},
@@ -110,6 +131,43 @@ def test_creator_key_request_and_issue_flow(client, reference_ids, member, admin
 
     queue = client.get("/api/v1/admin/creator-key-requests", headers=admin["headers"]).json()
     assert not any(r["id"] == request_id for r in queue)
+
+
+def test_issue_key_emails_decrypted_key_but_admin_notice_does_not(
+    client, reference_ids, member, admin, monkeypatch
+):
+    import app.core.mail as mail
+
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        mail, "send_email", lambda to, subject, text: sent.append((to, subject, text)) or True
+    )
+
+    obj = _create(client, reference_ids, member["headers"])
+    # The new-object notice to administrators must not contain the plaintext key.
+    admin_notices = [body for _, _, body in sent]
+    assert admin_notices
+    assert all(obj["creator_key"] not in body for body in admin_notices)
+
+    requested = client.post(
+        "/api/v1/creator-keys/requests",
+        json={"object_id": obj["id"]},
+        headers=member["headers"],
+    )
+    assert requested.status_code == 201, requested.text
+    request_id = requested.json()["id"]
+
+    sent.clear()
+    issued = client.post(
+        f"/api/v1/admin/creator-key-requests/{request_id}/issue",
+        headers=admin["headers"],
+    )
+    assert issued.status_code == 200, issued.text
+    assert issued.json()["status"] == "sent"
+    assert any(
+        to == member["user"]["email"] and obj["creator_key"] in body
+        for to, _, body in sent
+    )
 
 
 def test_admin_can_decline_key_request(client, reference_ids, member, admin):

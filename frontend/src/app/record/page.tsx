@@ -100,14 +100,8 @@ export default function RecordPage() {
       // advances draft → processing; this covers text-only contributions too).
       await api.setStatus(obj.id, "processing");
 
-      // The creator key is returned exactly once. Persist it locally so this
-      // browser remains the creator — only it can later grant public access.
-      try {
-        localStorage.setItem(`mizizi:creator:${obj.id}`, obj.creator_key);
-      } catch {
-        /* storage unavailable — the key is still shown on screen */
-      }
-
+      // The plaintext key is shown here once. The server also sets an
+      // HttpOnly, object-scoped creator-key cookie for this browser.
       setResult({
         objectCode: obj.object_code,
         objectId: obj.id,
@@ -168,9 +162,10 @@ export default function RecordPage() {
               {result.creatorKey}
             </p>
             <p className="mt-2 text-xs text-amber-800">
-              Only the holder of this key can grant public access to this story. A copy is
-              stored safely with the PearlEcho Administrator — if you lose this key, you can
-              request it and it will be emailed back to your registered address.
+              Only the holder of this key can grant public access to this story. This browser
+              keeps a secure, object-scoped cookie so you can manage it without saving the key.
+              The Administrator holds an encrypted copy — if you lose the key, request it and it
+              will be emailed to your registered address.
             </p>
           </div>
           <p className="mt-3 text-sm text-stone-500">

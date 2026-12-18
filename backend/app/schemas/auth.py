@@ -10,14 +10,14 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=200)
     display_name: str | None = Field(default=None, max_length=200)
-    language_ids: list[uuid.UUID] = []
-    place_ids: list[uuid.UUID] = []
-    community_ids: list[uuid.UUID] = []
+    language_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    place_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    community_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=1, max_length=200)
 
 
 class UserProfileBrief(BaseModel):
@@ -44,6 +44,7 @@ class AuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserRead
+    csrf_token: str | None = None
 
 
 class ReviewerApplyRequest(BaseModel):

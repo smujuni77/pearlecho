@@ -24,34 +24,65 @@ import type {
 } from "./types";
 
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1";
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
 
-export const TOKEN_KEY = "mizizi:token";
+const CSRF_COOKIE = "mizizi_csrf";
+const CSRF_HEADER = "X-CSRF-Token";
+const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
+let csrfTokenCache: string | null = null;
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
 }
 
-export function setToken(token: string) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(TOKEN_KEY, token);
+export function rememberCsrfToken(token?: string | null) {
+  csrfTokenCache = token || null;
 }
 
-export function clearToken() {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(TOKEN_KEY);
+async function getCsrfToken(): Promise<string | null> {
+  const fromCookie = readCookie(CSRF_COOKIE);
+  if (fromCookie) {
+    csrfTokenCache = fromCookie;
+    return fromCookie;
+  }
+  if (csrfTokenCache) return csrfTokenCache;
+  try {
+    const res = await fetch(`${API_BASE}/auth/csrf`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { csrf_token?: string };
+    csrfTokenCache = data.csrf_token ?? null;
+    return csrfTokenCache;
+  } catch {
+    return null;
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
+  const method = (init?.method ?? "GET").toUpperCase();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+  if (UNSAFE_METHODS.has(method)) {
+    const csrf = await getCsrfToken();
+    if (csrf) headers[CSRF_HEADER] = csrf;
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init?.headers ?? {}),
-    },
+    headers,
+    credentials: "include",
     cache: "no-store",
   });
   if (!res.ok) {
@@ -69,21 +100,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getToken,
-  setToken,
-  clearToken,
-
   /**
-   * Build a playable media URL. The browser requests media through a plain
-   * `<audio>`/`<video>` src, which cannot carry the Authorization header, so
-   * the session token is passed as a query parameter when signed in. This
-   * lets reviewers listen to objects in the review pipeline.
+   * Build a playable media URL. Browser media requests (`<audio>`/`<video>`)
+   * rely on the HttpOnly session cookie (sent with `crossOrigin="use-credentials"`
+   * when the API is on another origin); no session token is placed in the URL.
    */
-  mediaUrl: (objectId: string, assetId: string) => {
-    const token = getToken();
-    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
-    return `${API_BASE}/cultural-objects/${objectId}/media/${assetId}${qs}`;
-  },
+  mediaUrl: (objectId: string, assetId: string) =>
+    `${API_BASE}/cultural-objects/${objectId}/media/${assetId}`,
 
   // Reference data
   languages: () => request<Language[]>("/languages"),
@@ -92,19 +115,32 @@ export const api = {
 
   // Auth
   auth: {
-    register: (payload: RegisterPayload) =>
-      request<AuthResponse>("/auth/register", {
+    register: async (payload: RegisterPayload) => {
+      const data = await request<AuthResponse>("/auth/register", {
         method: "POST",
         body: JSON.stringify(payload),
-      }),
-    login: (email: string, password: string) =>
-      request<AuthResponse>("/auth/login", {
+      });
+      rememberCsrfToken(data.csrf_token);
+      return data;
+    },
+    login: async (email: string, password: string) => {
+      const data = await request<AuthResponse>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
-      }),
+      });
+      rememberCsrfToken(data.csrf_token);
+      return data;
+    },
     me: () => request<User>("/auth/me"),
-    logout: () =>
-      request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
+    logout: async () => {
+      try {
+        return await request<{ ok: boolean }>("/auth/logout", {
+          method: "POST",
+        });
+      } finally {
+        rememberCsrfToken(null);
+      }
+    },
     myObjects: () => request<CulturalObject[]>("/auth/me/objects"),
     applyReviewer: (statement: string) =>
       request<ReviewerApplication>("/auth/apply-reviewer", {
@@ -156,13 +192,23 @@ export const api = {
   uploadMedia: async (objectId: string, file: File) => {
     const form = new FormData();
     form.append("file", file);
-    const token = getToken();
+    const csrf = await getCsrfToken();
     const res = await fetch(`${API_BASE}/cultural-objects/${objectId}/media`, {
       method: "POST",
       body: form,
-      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      credentials: "include",
+      headers: csrf ? { [CSRF_HEADER]: csrf } : undefined,
     });
-    if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+    if (!res.ok) {
+      let detail = `Upload failed (${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = body.detail;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(detail);
+    }
     return res.json();
   },
   setPermissions: (

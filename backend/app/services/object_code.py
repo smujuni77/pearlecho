@@ -12,7 +12,7 @@ table so generation is concurrency-safe (no two objects share a code).
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.models.cultural_object import CulturalObject
@@ -69,5 +69,13 @@ def generate_object_code(
     country_code = country[:2].upper() if country else _DEFAULT_COUNTRY
     lang_slug = _language_slug(db, language_id)
     prefix = f"MZ-{country_code}-{lang_slug}-{object_type.upper()}"
+    if db.get_bind().dialect.name == "postgresql":
+        # Serialize sequence allocation per prefix for the whole transaction;
+        # a row lock on the current maximum is not enough when concurrent
+        # transactions insert new maxima.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:prefix))"),
+            {"prefix": prefix},
+        )
     seq = _next_sequence(db, prefix)
     return f"{prefix}-{seq:08d}"

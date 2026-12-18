@@ -3,12 +3,16 @@
 Exposes the Cultural Object archive, its provenance, permissions and search.
 """
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.core.config import settings
+from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from app.routers import (
     admin,
     auth,
@@ -20,6 +24,10 @@ from app.routers import (
     search,
 )
 
+logger = logging.getLogger("mizizi.api")
+
+_docs_enabled = settings.docs_enabled and not settings.is_production
+
 app = FastAPI(
     title=f"{settings.app_name} API",
     description=(
@@ -29,22 +37,37 @@ app = FastAPI(
         "rights-aware, provenance-linked derivative."
     ),
     version="0.1.0",
-    docs_url="/docs",
-    openapi_url="/openapi.json",
+    debug=settings.debug,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
 )
 
+if settings.allowed_hosts and settings.allowed_hosts != ["*"]:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+
+app.add_middleware(BodySizeLimitMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Creator-Key", "X-CSRF-Token", "Range"],
+    expose_headers=["Accept-Ranges", "Content-Range", "Content-Length"],
+    max_age=600,
 )
 
 
 @app.exception_handler(IntegrityError)
 async def integrity_error_handler(request: Request, exc: IntegrityError):
     return JSONResponse(status_code=409, content={"detail": "Conflict: resource already exists."})
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error."})
 
 api = settings.api_v1_prefix
 

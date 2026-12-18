@@ -28,6 +28,7 @@ from app.models.media_asset import MediaAsset
 from app.models.permission import Permission
 from app.models.place import Place
 from app.models.provenance import ProvenanceEvent
+from app.models.rate_limit import RateLimitCounter
 from app.models.relationship import CulturalRelationship
 from app.models.tag import CulturalObjectTag, Tag
 from app.models.transcription import Transcription
@@ -71,6 +72,7 @@ __all__ = [
     "ProvenanceEvent",
     "ProvenanceEventType",
     "REVIEWER",
+    "RateLimitCounter",
     "RelationshipType",
     "ReviewerApplication",
     "Session",
