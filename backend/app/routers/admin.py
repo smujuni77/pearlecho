@@ -1,7 +1,7 @@
 """Admin console — moderation of users, objects and escrowed creator keys.
 
 Everything under ``/admin`` requires the ``admin`` role. It is the surface
-where the Mizizi Administrator can:
+where the PearlEcho Administrator can:
 
 * view every user account and the objects they hold,
 * permanently delete an object that violates archive policy,

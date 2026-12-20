@@ -1,6 +1,6 @@
-"""Pytest fixtures for the Mizizi backend.
+"""Pytest fixtures for the PearlEcho backend.
 
-Uses a dedicated test database (``mizizi_test``) created via the postgres
+Uses a dedicated test database (``pearlecho_test``) created via the postgres
 superuser, or falls back to a local SQLite file if unavailable. Tests run
 against a fresh schema per session.
 """
@@ -16,7 +16,7 @@ from app.core.database import Base, engine, get_db
 from app.main import app
 
 TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+psycopg://mizizi:mizizi@localhost:5432/mizizi_test"
+    "TEST_DATABASE_URL", "postgresql+psycopg://pearlecho:pearlecho@localhost:5432/pearlecho_test"
 )
 
 
@@ -66,8 +66,8 @@ def _ensure_test_database(url: str) -> None:
         pass
 
     parsed = urlparse(url.replace("+psycopg", ""))
-    dbname = (parsed.path or "/mizizi_test").lstrip("/") or "mizizi_test"
-    owner = parsed.username or "mizizi"
+    dbname = (parsed.path or "/pearlecho_test").lstrip("/") or "pearlecho_test"
+    owner = parsed.username or "pearlecho"
     if not re.fullmatch(r"[A-Za-z0-9_]+", dbname) or not re.fullmatch(r"[A-Za-z0-9_]+", owner):
         raise RuntimeError("Unsafe test database name or owner.")
 

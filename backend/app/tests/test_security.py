@@ -362,8 +362,8 @@ def test_session_cookies_are_http_only_and_csrf_protects_unsafe_requests(client,
     )
     assert reg.status_code == 201, reg.text
     set_cookies = reg.headers.get_list("set-cookie")
-    session_cookie = next(c for c in set_cookies if c.startswith("mizizi_session="))
-    csrf_cookie = next(c for c in set_cookies if c.startswith("mizizi_csrf="))
+    session_cookie = next(c for c in set_cookies if c.startswith("pearlecho_session="))
+    csrf_cookie = next(c for c in set_cookies if c.startswith("pearlecho_csrf="))
     assert "httponly" in session_cookie.lower()
     assert "httponly" not in csrf_cookie.lower()
     assert "samesite=lax" in session_cookie.lower()
@@ -385,7 +385,7 @@ def test_session_cookies_are_http_only_and_csrf_protects_unsafe_requests(client,
     assert blocked.status_code == 403
     assert "CSRF" in blocked.json()["detail"]
 
-    csrf = client.cookies.get("mizizi_csrf")
+    csrf = client.cookies.get("pearlecho_csrf")
     assert csrf
     ok = client.post(
         "/api/v1/cultural-objects", json=payload, headers={"X-CSRF-Token": csrf}
@@ -396,7 +396,7 @@ def test_session_cookies_are_http_only_and_csrf_protects_unsafe_requests(client,
     assert no_csrf_logout.status_code == 403
     logout = client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
     assert logout.status_code == 200, logout.text
-    assert not client.cookies.get("mizizi_session")
+    assert not client.cookies.get("pearlecho_session")
     assert client.get("/api/v1/auth/me").status_code == 401
 
 
@@ -412,7 +412,7 @@ def test_cookies_are_secure_in_production(monkeypatch):
     headers = resp.headers.getlist("set-cookie")
     assert len(headers) == 2
     assert all("Secure" in h for h in headers)
-    assert any(h.startswith("mizizi_session=") and "HttpOnly" in h for h in headers)
+    assert any(h.startswith("pearlecho_session=") and "HttpOnly" in h for h in headers)
 
 
 def test_rate_limit_counters_are_shared_via_database(monkeypatch):

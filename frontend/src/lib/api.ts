@@ -1,4 +1,4 @@
-/** Mizizi API client. */
+/** PearlEcho API client. */
 
 import type {
   AdminObjectList,
@@ -26,7 +26,7 @@ import type {
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
 
-const CSRF_COOKIE = "mizizi_csrf";
+const CSRF_COOKIE = "pearlecho_csrf";
 const CSRF_HEADER = "X-CSRF-Token";
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 

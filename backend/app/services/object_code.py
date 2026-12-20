@@ -1,9 +1,9 @@
-"""Mizizi object-code generation.
+"""PearlEcho object-code generation.
 
 Human-readable permanent identifiers:
 
     MZ-UG-LGD-STORY-00000001
-    Mizizi · Uganda · Luganda · Story · #1
+    PearlEcho · Uganda · Luganda · Story · #1
 
 Codes are derived from country code + language ISO code + object type + a
 sequence. Sequence numbers are allocated transactionally against the archive

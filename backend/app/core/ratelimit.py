@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.rate_limit import RateLimitCounter
 
-logger = logging.getLogger("mizizi.ratelimit")
+logger = logging.getLogger("pearlecho.ratelimit")
 
 
 def _now() -> datetime:

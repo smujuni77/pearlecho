@@ -1,4 +1,4 @@
-"""Mizizi API — FastAPI application entry point.
+"""PearlEcho API — FastAPI application entry point.
 
 Exposes the Cultural Object archive, its provenance, permissions and search.
 """
@@ -24,7 +24,7 @@ from app.routers import (
     search,
 )
 
-logger = logging.getLogger("mizizi.api")
+logger = logging.getLogger("pearlecho.api")
 
 _docs_enabled = settings.docs_enabled and not settings.is_production
 

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     )
 
     # Application
-    app_name: str = "Mizizi"
+    app_name: str = "PearlEcho"
     app_env: str = "development"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
@@ -38,8 +38,8 @@ class Settings(BaseSettings):
 
     # Sessions & cookies. Session and creator-key cookies are HttpOnly; the CSRF
     # cookie is intentionally readable by the frontend for double-submit.
-    session_cookie_name: str = "mizizi_session"
-    csrf_cookie_name: str = "mizizi_csrf"
+    session_cookie_name: str = "pearlecho_session"
+    csrf_cookie_name: str = "pearlecho_csrf"
     cookie_secure: bool | None = None  # None => secure only in production
     cookie_samesite: str = "lax"
     session_cookie_max_age: int = 30 * 24 * 60 * 60
@@ -64,7 +64,7 @@ class Settings(BaseSettings):
         return value if value in {"lax", "strict", "none"} else "lax"
 
     # Database
-    database_url: str = "postgresql+psycopg://mizizi:mizizi@localhost:5432/mizizi"
+    database_url: str = "postgresql+psycopg://pearlecho:pearlecho@localhost:5432/pearlecho"
 
     # Storage
     storage_backend: str = "local"  # "local" | "s3"
@@ -72,14 +72,14 @@ class Settings(BaseSettings):
     storage_endpoint: str | None = None
     storage_access_key: str | None = None
     storage_secret_key: str | None = None
-    storage_bucket: str = "mizizi"
+    storage_bucket: str = "pearlecho"
     storage_region: str = "us-east-1"
     storage_public_base_url: str | None = None
 
     # Email
     # mail_backend: "console" (dev — prints/logs instead of sending) | "smtp"
     mail_backend: str = "console"
-    mail_from: str = "Mizizi <no-reply@mizizi.org>"
+    mail_from: str = "PearlEcho <no-reply@pearlecho.org>"
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_username: str | None = None

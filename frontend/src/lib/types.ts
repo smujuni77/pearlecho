@@ -1,4 +1,4 @@
-/** TypeScript types mirroring the Mizizi API schemas. */
+/** TypeScript types mirroring the PearlEcho API schemas. */
 
 export type ObjectType =
   | "story"

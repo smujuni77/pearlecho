@@ -2,7 +2,7 @@
 
 The creator key is the credential that unlocks ``public_access`` on a Cultural
 Object. The plaintext key is returned to the creator exactly once and, in
-addition, **escrowed with the Mizizi Administrator** so it can be recovered if
+addition, **escrowed with the PearlEcho Administrator** so it can be recovered if
 the contributor loses it.
 
 - :class:`CreatorKeyEscrow` — the administrator's encrypted copy of the key.

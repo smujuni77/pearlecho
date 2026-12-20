@@ -84,12 +84,12 @@ docker compose up -d
 Without Docker — use a locally installed PostgreSQL 17 and create the role and database once:
 
 ```sql
-CREATE ROLE mizizi LOGIN PASSWORD 'mizizi';
-CREATE DATABASE mizizi OWNER mizizi;
+CREATE ROLE pearlecho LOGIN PASSWORD 'pearlecho';
+CREATE DATABASE pearlecho OWNER pearlecho;
 ```
 
 Keep `DATABASE_URL` in `backend/.env` consistent with however Postgres runs (default
-`postgresql+psycopg://mizizi:mizizi@localhost:5432/mizizi`). Object storage defaults to
+`postgresql+psycopg://pearlecho:pearlecho@localhost:5432/pearlecho`). Object storage defaults to
 `STORAGE_BACKEND=local` (files under `backend/data/`) and needs no extra service for
 development; MinIO/S3 is optional.
 
@@ -112,10 +112,10 @@ Seeded development accounts (replace before any real deployment):
 
 | Email                | Password           | Role     |
 | -------------------- | ------------------ | -------- |
-| `admin@mizizi.app`   | `MiziziAdmin!2026` | admin    |
-| `mukasa@mizizi.app`  | `Mukasa!2026`      | reviewer |
-| `nalongo@mizizi.app` | `Nalongo!2026`     | member   |
-| `owor@mizizi.app`    | `Owor!2026`        | member   |
+| `admin@pearlecho.app`   | `PearlEchoAdmin!2026` | admin    |
+| `mukasa@pearlecho.app`  | `Mukasa!2026`      | reviewer |
+| `nalongo@pearlecho.app` | `Nalongo!2026`     | member   |
+| `owor@pearlecho.app`    | `Owor!2026`        | member   |
 
 ### 3. Frontend
 
@@ -142,13 +142,13 @@ and `CORS_ORIGINS` must list the frontend origin.
   production; the development default is rejected when `APP_ENV=production`. Keys are
   never returned by the admin ledger — the recovery flow decrypts in-process only to
   email the key to the contributor's registered address.
-- **Cookie sessions + CSRF.** Login/register set the HttpOnly `mizizi_session` cookie and
-  a readable `mizizi_csrf` cookie. Cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE`
+- **Cookie sessions + CSRF.** Login/register set the HttpOnly `pearlecho_session` cookie and
+  a readable `pearlecho_csrf` cookie. Cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE`
   requests must send `X-CSRF-Token` matching the CSRF cookie. `Authorization: Bearer`
   continues to work for API clients. Cookies are `Secure` by default when
   `APP_ENV=production` (override with `COOKIE_SECURE`, `COOKIE_SAMESITE=strict|lax|none`).
 - **Creator key cookie.** Creating an object also sets an HttpOnly, object-scoped cookie
-  `mizizi_ck_<object_id>` (Path `/api/v1/cultural-objects/<object_id>`) so the creating
+  `pearlecho_ck_<object_id>` (Path `/api/v1/cultural-objects/<object_id>`) so the creating
   browser can grant public access without persisting the key in JavaScript. The plaintext
   key is still shown exactly once in the creation response and is recoverable via the
   admin recovery flow. Session tokens are never accepted in media URLs.
@@ -173,7 +173,7 @@ Screens (per the concept-notes blueprint):
 
 ### 4. Tests and checks
 
-Backend — pytest runs against a dedicated `mizizi_test` database (if it does not exist yet,
+Backend — pytest runs against a dedicated `pearlecho_test` database (if it does not exist yet,
 set `PG_SUPERUSER` / `PG_SUPERPASSWORD` so it can be created; override the target with
 `TEST_DATABASE_URL`):
 

@@ -1,6 +1,6 @@
-"""Canonical enumerations for the Mizizi Cultural Object model.
+"""Canonical enumerations for the PearlEcho Cultural Object model.
 
-These follow the Mizizi Blueprint: object types, lifecycle statuses and
+These follow the PearlEcho Blueprint: object types, lifecycle statuses and
 verification levels are first-class, enumerated values — never arbitrary strings.
 """
 

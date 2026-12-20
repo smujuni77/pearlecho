@@ -1,4 +1,4 @@
-"""The Cultural Object — the atomic unit of the Mizizi archive.
+"""The Cultural Object — the atomic unit of the PearlEcho archive.
 
 A persistent, provenance-aware, rights-aware, multimodal digital representation
 of a culturally significant piece of knowledge, expression, practice or memory.

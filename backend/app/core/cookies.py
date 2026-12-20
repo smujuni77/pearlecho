@@ -15,7 +15,7 @@ def new_csrf_token() -> str:
 
 
 def creator_key_cookie_name(object_id: uuid.UUID | str) -> str:
-    return f"mizizi_ck_{object_id}"
+    return f"pearlecho_ck_{object_id}"
 
 
 def creator_key_cookie_path(object_id: uuid.UUID | str) -> str:

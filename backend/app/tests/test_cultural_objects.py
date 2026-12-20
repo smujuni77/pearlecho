@@ -1,4 +1,4 @@
-"""Tests for the Cultural Object lifecycle — the heart of Mizizi."""
+"""Tests for the Cultural Object lifecycle — the heart of PearlEcho."""
 
 import pytest
 
@@ -727,7 +727,7 @@ def test_create_object_sets_http_only_creator_key_cookie(client, reference_ids, 
     )
     assert resp.status_code == 201, resp.text
     obj = resp.json()
-    cookie_name = f"mizizi_ck_{obj['id']}"
+    cookie_name = f"pearlecho_ck_{obj['id']}"
     cookies = [c for c in resp.headers.get_list("set-cookie") if c.startswith(f"{cookie_name}=")]
     assert cookies, resp.headers.get_list("set-cookie")
     assert "HttpOnly" in cookies[0]

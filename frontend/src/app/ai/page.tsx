@@ -60,7 +60,7 @@ export default function AiPage() {
         derivative_type: derivativeType,
         title: derivativeTitle || undefined,
         content: derivativeContent || undefined,
-        model_name: "mizizi-adaptation-alpha",
+        model_name: "pearlecho-adaptation-alpha",
       });
       setMessage({
         ok: true,

@@ -168,7 +168,7 @@ def _notify_admins_of_new_object(db: Session, obj: CulturalObject, user: User | 
     from app.core.mail import send_email
     from app.models import ADMIN
 
-    subject = f"[Mizizi] Creator key escrowed — {obj.object_code}"
+    subject = f"[PearlEcho] Creator key escrowed — {obj.object_code}"
     text = (
         f"A new Cultural Object has been created and its creator key has been "
         f"escrowed (encrypted) for safekeeping.\n\n"

@@ -25,7 +25,7 @@ def request_key(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Ask the Mizizi Administrator to email your creator key back."""
+    """Ask the PearlEcho Administrator to email your creator key back."""
     if settings.rate_limit_enabled and not limiter.allow(
         db, f"creator-key-request:{user.id}", 10, 60
     ):

@@ -77,11 +77,11 @@ def create_key_request(db: Session, user: User, object_id: uuid.UUID) -> Creator
     for admin in db.execute(select(User).where(User.role == ADMIN)).scalars().all():
         send_email(
             admin.email,
-            f"[Mizizi] Creator key request — {obj.object_code}",
+            f"[PearlEcho] Creator key request — {obj.object_code}",
             (
                 f"{user.email} ({user.display_name or 'no display name'}) has requested "
                 f"the creator key for {obj.object_code} — {obj.title or '(untitled)'}.\n\n"
-                "Review and issue it from the Mizizi admin console so the key can be "
+                "Review and issue it from the PearlEcho admin console so the key can be "
                 "emailed back to the contributor."
             ),
         )
@@ -138,15 +138,15 @@ def issue_key(db: Session, admin: User, request_id: uuid.UUID) -> CreatorKeyRequ
 
     sent = send_email(
         requester.email,
-        f"Your Mizizi creator key — {obj.object_code}",
+        f"Your PearlEcho creator key — {obj.object_code}",
         (
             f"Hello {requester.display_name or requester.email},\n\n"
-            f"The Mizizi Administrator has issued the creator key for your Cultural Object "
+            f"The PearlEcho Administrator has issued the creator key for your Cultural Object "
             f"{obj.object_code} — {obj.title or '(untitled)'}.\n\n"
             f"Creator key: {plaintext_key}\n\n"
             "Use this key to grant public access to the object from your account. "
             "Keep it somewhere safe — it is the only credential that unlocks public access.\n\n"
-            "So the stories don't disappear.\nMizizi Archive"
+            "So the stories don't disappear.\nPearlEcho Archive"
         ),
     )
     if not sent:

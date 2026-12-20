@@ -1,4 +1,4 @@
-"""Seed script for the Mizizi archive.
+"""Seed script for the PearlEcho archive.
 
 Populates reference data (Ugandan languages, communities, places, contributors)
 and a set of sample Cultural Objects with transcripts, translations, permissions
@@ -106,8 +106,8 @@ CONTRIBUTORS = [
      "notes": "Recordings of elders from the Acholi community."},
     {"display_name": "Ankole Cultural Documentation Group", "anonymous": False,
      "role": "community partner", "notes": "Community-led documentation in the Ankole kingdom."},
-    {"display_name": "Mizizi Pilot Team", "anonymous": False, "role": "institutional",
-     "notes": "Mizizi Uganda Pilot field team."},
+    {"display_name": "PearlEcho Pilot Team", "anonymous": False, "role": "institutional",
+     "notes": "PearlEcho Uganda Pilot field team."},
 ]
 
 # --- Sample cultural objects ----------------------------------------------
@@ -333,16 +333,16 @@ def seed_objects(db: Session, refs: dict) -> None:
 
 SEED_USERS = [
     {
-        "email": "admin@mizizi.app",
-        "password": "MiziziAdmin!2026",
-        "display_name": "Mizizi Administrator",
+        "email": "admin@pearlecho.app",
+        "password": "PearlEchoAdmin!2026",
+        "display_name": "PearlEcho Administrator",
         "role": "admin",
         "languages": ["Luganda", "English"],
         "places": ["Kampala"],
         "communities": ["Baganda"],
     },
     {
-        "email": "nalongo@mizizi.app",
+        "email": "nalongo@pearlecho.app",
         "password": "Nalongo!2026",
         "display_name": "Nalongo Nakato",
         "role": "member",
@@ -351,7 +351,7 @@ SEED_USERS = [
         "communities": ["Baganda"],
     },
     {
-        "email": "owor@mizizi.app",
+        "email": "owor@pearlecho.app",
         "password": "Owor!2026",
         "display_name": "Owor Apio",
         "role": "member",
@@ -360,7 +360,7 @@ SEED_USERS = [
         "communities": ["Acholi"],
     },
     {
-        "email": "mukasa@mizizi.app",
+        "email": "mukasa@pearlecho.app",
         "password": "Mukasa!2026",
         "display_name": "Mukasa Ssentamu",
         "role": "reviewer",

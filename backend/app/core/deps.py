@@ -3,7 +3,7 @@
 Sessions are accepted from an ``Authorization: Bearer`` header (API clients)
 or from the HttpOnly session cookie (browser). Cookie-authenticated state
 changing requests must also present the ``X-CSRF-Token`` header matching the
-``mizizi_csrf`` double-submit cookie.
+``pearlecho_csrf`` double-submit cookie.
 """
 
 import hmac

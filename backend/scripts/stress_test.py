@@ -1,4 +1,4 @@
-"""Load / stress test for the Mizizi API.
+"""Load / stress test for the PearlEcho API.
 
 Exercises concurrent public reads, authenticated reads, object creation and
 media streaming against a running server, then reports throughput, latency
@@ -257,7 +257,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Stress test the Mizizi API")
+    parser = argparse.ArgumentParser(description="Stress test the PearlEcho API")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000/api/v1")
     parser.add_argument("--concurrency", type=int, default=40)
     parser.add_argument("--requests", type=int, default=800)

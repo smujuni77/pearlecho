@@ -180,7 +180,7 @@ class TagRead(BaseModel):
 
 
 class CulturalObjectRead(BaseModel):
-    """The canonical representation of a Mizizi Cultural Object."""
+    """The canonical representation of a PearlEcho Cultural Object."""
 
     model_config = ConfigDict(from_attributes=True)
 

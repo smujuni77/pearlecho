@@ -19,7 +19,7 @@ from email.utils import formataddr
 
 from app.core.config import settings
 
-logger = logging.getLogger("mizizi.mail")
+logger = logging.getLogger("pearlecho.mail")
 
 
 def _parse_address(address: str) -> tuple[str, str]:
@@ -32,7 +32,7 @@ def _parse_address(address: str) -> tuple[str, str]:
 
 def _build_message(to: str, subject: str, text: str) -> EmailMessage:
     msg = EmailMessage()
-    from_name, from_addr = _parse_address(settings.mail_from or "Mizizi <no-reply@mizizi.org>")
+    from_name, from_addr = _parse_address(settings.mail_from or "PearlEcho <no-reply@pearlecho.org>")
     msg["From"] = formataddr((from_name, from_addr))
     msg["To"] = to
     msg["Subject"] = subject

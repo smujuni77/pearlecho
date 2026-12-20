@@ -17,7 +17,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from app.core.config import settings
 
-logger = logging.getLogger("mizizi.crypto")
+logger = logging.getLogger("pearlecho.crypto")
 
 DEFAULT_DEV_SECRET = "change-me-in-production"
 

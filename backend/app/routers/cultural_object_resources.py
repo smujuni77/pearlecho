@@ -37,7 +37,7 @@ from app.schemas.cultural_object import (
     TranscriptionRead,
     TranslationRead,
 )
-from app.schemas.mizizi import (
+from app.schemas.pearlecho import (
     ConsentCreate,
     CulturalContextUpdate,
     DerivativeCreate,
