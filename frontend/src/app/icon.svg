@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PearlEcho">
+  <rect width="64" height="64" rx="16" fill="#9a5527" />
+  <g fill="none" stroke="#fffaf3" stroke-width="5.07" stroke-linecap="round">
+    <path d="M25.33 21.87a14.4 14.4 0 0 1 0 20.27" />
+    <path d="M34.67 14.4a25.07 25.07 0 0 1 0 35.2" />
+    <path d="M44 7.47a35.2 35.2 0 0 1 0 49.07" />
+  </g>
+  <circle cx="16" cy="32" r="4.8" fill="#fffaf3" />
+</svg>
