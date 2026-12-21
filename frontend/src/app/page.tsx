@@ -127,7 +127,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="card absolute -bottom-6 -left-6 flex items-center gap-3 px-4 py-3 shadow-lift">
+            <div className="card absolute left-0 top-full mt-4 flex items-center gap-3 px-4 py-3 shadow-lift">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-success-soft text-success">
                 <ShieldCheckIcon className="h-5 w-5" />
               </span>
