@@ -60,40 +60,55 @@ pearlecho/
 | Migrations | Alembic                                                     |
 | Infra      | Docker Compose (Postgres + MinIO)                           |
 
-## Implementation guidelines
+## Running locally (from scratch)
 
-Everything needed to run the full stack locally, verify it, and test it.
+Step-by-step instructions to get the full stack running on a fresh machine, then verify and
+test it.
 
 ### Prerequisites
 
-| Tool       | Version           | Used for                              |
-| ---------- | ----------------- | ------------------------------------- |
-| Python     | 3.13              | Backend (FastAPI)                     |
-| Node.js    | 20+               | Frontend (Next.js)                    |
-| PostgreSQL | 17                | Database                              |
-| Docker     | recent (optional) | Postgres + MinIO via `docker compose` |
+| Tool       | Version           | Used for                                |
+| ---------- | ----------------- | --------------------------------------- |
+| Python     | 3.13+             | Backend (FastAPI)                       |
+| Node.js    | 20+               | Frontend (Next.js)                      |
+| PostgreSQL | 17                | Database                                |
+| Docker     | recent (optional) | PostgreSQL + MinIO via `docker compose` |
 
-### 1. Infrastructure (database and object storage)
+Docker is optional: a locally installed PostgreSQL 17 works just as well. Object storage
+defaults to local disk (`backend/data/`), so MinIO/S3 is not required for development.
 
-With Docker — starts PostgreSQL 17 and MinIO:
+### 1. Get the code
+
+```bash
+git clone https://github.com/smujuni77/pearlecho.git
+cd pearlecho
+```
+
+### 2. Start the database
+
+**Option A — Docker (easiest if installed).** Starts PostgreSQL 17 and MinIO with credentials
+that match the app defaults:
 
 ```bash
 docker compose up -d
 ```
 
-Without Docker — use a locally installed PostgreSQL 17 and create the role and database once:
+**Option B — local PostgreSQL 17.** Start the PostgreSQL service, then create the role and
+database once (run as a PostgreSQL superuser, e.g. `psql -U postgres`):
 
 ```sql
 CREATE ROLE pearlecho LOGIN PASSWORD 'pearlecho';
 CREATE DATABASE pearlecho OWNER pearlecho;
 ```
 
-Keep `DATABASE_URL` in `backend/.env` consistent with however Postgres runs (default
-`postgresql+psycopg://pearlecho:pearlecho@localhost:5432/pearlecho`). Object storage defaults to
-`STORAGE_BACKEND=local` (files under `backend/data/`) and needs no extra service for
-development; MinIO/S3 is optional.
+Both options match the default `DATABASE_URL`
+(`postgresql+psycopg://pearlecho:pearlecho@localhost:5432/pearlecho`). If your database uses
+different credentials, host or port, set the matching `DATABASE_URL` in `backend/.env` (step 3).
+MinIO/S3 is optional — `STORAGE_BACKEND=local` stores uploaded files under `backend/data/`.
 
-### 2. Backend
+### 3. Backend (FastAPI)
+
+Run from a terminal in `backend/`:
 
 ```bash
 cd backend
@@ -106,7 +121,11 @@ python -m app.seed.seed         # seed reference data + demo content (idempotent
 uvicorn app.main:app --reload   # http://localhost:8000  (docs at /docs)
 ```
 
-Verify the API is up: `http://localhost:8000/health` returns `{"status": "ok"}`.
+Copying `.env.example` to `.env` is optional for local development — its values are the same
+defaults the app already uses — but gives you one place to edit settings such as `DATABASE_URL`.
+
+Leave this terminal running and verify the API is up: `http://localhost:8000/health` returns
+`{"status": "ok"}`.
 
 Seeded development accounts (replace before any real deployment):
 
@@ -117,7 +136,9 @@ Seeded development accounts (replace before any real deployment):
 | `nalongo@pearlecho.app` | `Nalongo!2026`     | member   |
 | `owor@pearlecho.app`    | `Owor!2026`        | member   |
 
-### 3. Frontend
+### 4. Frontend (Next.js)
+
+Open a **second terminal** in `frontend/` and leave the backend running:
 
 ```bash
 cd frontend
@@ -126,14 +147,28 @@ copy .env.example .env.local    # Windows  (cp .env.example .env.local on macOS/
 npm run dev                     # http://localhost:3000
 ```
 
-By default the frontend calls the API on its own origin at `/api/v1`; `next.config.ts`
-proxies `/api/*` to `BACKEND_ORIGIN` (default `http://127.0.0.1:8000`). That keeps the
-HttpOnly session cookie and the CSRF double-submit cookie first-party, so logins survive
-page reloads without tokens in `localStorage`. If uvicorn runs on another port set
-`BACKEND_ORIGIN` in `frontend/.env.local`. Setting `NEXT_PUBLIC_API_BASE_URL` to a full
-absolute URL bypasses the proxy; in that deployment the API must be same-site over HTTPS
-with `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` (or a shared parent-domain setup),
-and `CORS_ORIGINS` must list the frontend origin.
+`.env.local` is optional too — with no overrides the frontend calls the API on its own origin
+at `/api/v1`, and `next.config.ts` proxies `/api/*` to `BACKEND_ORIGIN` (default
+`http://127.0.0.1:8000`). That keeps the HttpOnly session cookie and the CSRF double-submit
+cookie first-party, so logins survive page reloads without tokens in `localStorage`. If uvicorn
+runs on another port set `BACKEND_ORIGIN` in `frontend/.env.local`. Setting
+`NEXT_PUBLIC_API_BASE_URL` to a full absolute URL bypasses the proxy; in that deployment the
+API must be same-site over HTTPS with `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` (or a
+shared parent-domain setup), and `CORS_ORIGINS` must list the frontend origin.
+
+### 5. Verify the running stack
+
+With both terminals running, open `http://localhost:3000` and check:
+
+| Check                                   | Expected                                             |
+| --------------------------------------- | ---------------------------------------------------- |
+| `http://localhost:3000`                 | Home page loads ("What did your grandmother tell you?") |
+| `http://localhost:3000/archive`         | The seeded demo objects are listed                   |
+| Sign in at `http://localhost:3000/login`| A seeded account from the table above logs in        |
+| `http://localhost:8000/health`          | `{"status": "ok"}`                                   |
+| `http://localhost:8000/docs`            | Interactive API documentation                        |
+
+Stop either server with `Ctrl+C`; stop Docker services with `docker compose down`.
 
 ### Security notes (deployment)
 
@@ -171,7 +206,7 @@ Screens (per the concept-notes blueprint):
 | `/review`      | Human-in-the-loop transcription/translation review                                         |
 | `/ai`          | Permission-aware AI adaptation ("Ask PearlEcho")                                           |
 
-### 4. Tests and checks
+### 6. Tests and checks
 
 Backend — pytest runs against a dedicated `pearlecho_test` database (if it does not exist yet,
 set `PG_SUPERUSER` / `PG_SUPERPASSWORD` so it can be created; override the target with
@@ -190,7 +225,7 @@ npm run lint
 npm run build
 ```
 
-### 5. Troubleshooting
+### 7. Troubleshooting
 
 | Symptom                                      | Fix                                                                                                              |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
